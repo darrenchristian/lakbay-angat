@@ -15,9 +15,13 @@ export function DestinationCard({ destination, category }: DestinationCardProps)
   const spotlightCount = destination.spotlights?.length ?? 0;
 
   const handleOpenPhoto = () => {
-    const items: DestinationMedia[] =
-      destination.gallery && destination.gallery.length > 0
-        ? destination.gallery
+    const raw = destination.gallery ?? [];
+    const hasHero = raw.some(
+      (g) => g.url.trim().toLowerCase() === destination.heroImage.trim().toLowerCase()
+    );
+    const items: DestinationMedia[] = raw.length
+      ? hasHero
+        ? raw
         : [
             {
               id: `${destination.id}-hero`,
@@ -25,9 +29,19 @@ export function DestinationCard({ destination, category }: DestinationCardProps)
               caption: destination.tagline,
               alt: destination.name,
             },
-          ];
+            ...raw,
+          ]
+      : [
+          {
+            id: `${destination.id}-hero`,
+            url: destination.heroImage,
+            caption: destination.tagline,
+            alt: destination.name,
+          },
+        ];
     openLightbox(items, 0);
   };
+  const extraPhotoCount = Math.max(0, (destination.gallery?.length ?? 0) - 1);
 
   return (
     <article className="group flex flex-col w-full bg-[var(--theme-card-bg)] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E7E2D8] shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
@@ -77,8 +91,9 @@ export function DestinationCard({ destination, category }: DestinationCardProps)
             <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F2D28B] shrink-0" />
             <span className="truncate">{destination.barangay}</span>
           </span>
-          <span className="w-7 h-7 rounded-full bg-black/50 backdrop-blur-sm border border-white/25 flex items-center justify-center shrink-0">
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/50 backdrop-blur-sm border border-white/25 text-[10px] font-bold text-white shrink-0">
             <Expand className="w-3 h-3 text-[#FCE08B]" />
+            {extraPhotoCount > 0 && <span>+{extraPhotoCount}</span>}
           </span>
         </div>
       </button>

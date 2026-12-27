@@ -1,8 +1,11 @@
-export const AUTO_COMPRESS_THRESHOLD_BYTES = 45 * 1024 * 1024; // 45 MiB
-export const MAX_STORAGE_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MiB (matches supabase/config.jsonc)
-export const TARGET_COMPRESSED_BYTES = 38 * 1024 * 1024; // 38 MiB target leaves headroom for VBR/container
-export const RETRY_COMPRESSED_BYTES = 28 * 1024 * 1024; // Lower retry target if pass 1 overshoots
-export const MAX_AUTO_COMPRESS_DURATION_SECONDS = 900; // 15 minutes
+export const AUTO_COMPRESS_THRESHOLD_BYTES = 45 * 1024 * 1024; // 45 MiB (legacy alias)
+export const MAX_STORAGE_VIDEO_BYTES = 500 * 1024 * 1024; // 500 MiB self-hosted limit via TUS chunked uploads
+export const TARGET_COMPRESSED_BYTES = 180 * 1024 * 1024; // Soft HD safety target
+export const RETRY_COMPRESSED_BYTES = 140 * 1024 * 1024; // Lower retry target if pass 1 overshoots
+export const MAX_AUTO_COMPRESS_DURATION_SECONDS = 1200; // 20 minutes
+export const HD_SMART_SKIP_MAX_BITRATE = 6_500_000; // 6.5 Mbps average bitrate
+
+export type VideoQualityPreset = 'hd' | 'original' | 'compact';
 
 const WEB_NATIVE_VIDEO_EXTENSIONS = new Set(['mp4', 'webm']);
 const CONVERTIBLE_CONTAINER_EXTENSIONS = new Set(['mov', 'm4v', 'mkv']);
@@ -32,6 +35,7 @@ export interface CompressionPlanCompress {
   videoBitrate: number;
   audioBitrate: number;
   frameRate: number;
+  keyFrameInterval: number;
   targetBytes: number;
   tierLabel: '1080p' | '720p' | '480p';
 }
@@ -65,91 +69,149 @@ export function isWebCodecsSupported(): boolean {
   );
 }
 
+function isWebNativeContainer(file: { name: string; type: string }): boolean {
+  const ext = getFileExtension(file.name);
+  if (CONVERTIBLE_CONTAINER_EXTENSIONS.has(ext)) return false;
+  if (file.type === 'video/quicktime' || file.type === 'video/x-matroska') return false;
+  if (ext && !WEB_NATIVE_VIDEO_EXTENSIONS.has(ext) && file.type.startsWith('video/')) return false;
+  return true;
+}
+
 /**
  * Determine whether a selected file should pass through automatic in-browser
  * compression/transcoding before uploading to Supabase Storage.
  */
-export function needsVideoCompression(file: { name: string; type: string; size: number }): boolean {
+export function needsVideoCompression(
+  file: { name: string; type: string; size: number },
+  preset: VideoQualityPreset = 'hd'
+): boolean {
+  if (!isWebNativeContainer(file)) return true;
+  if (preset === 'original') return false;
   if (file.size > AUTO_COMPRESS_THRESHOLD_BYTES) return true;
-  const ext = getFileExtension(file.name);
-  if (CONVERTIBLE_CONTAINER_EXTENSIONS.has(ext)) return true;
-  if (file.type === 'video/quicktime' || file.type === 'video/x-matroska') return true;
-  if (ext && !WEB_NATIVE_VIDEO_EXTENSIONS.has(ext) && file.type.startsWith('video/')) return true;
   return false;
 }
 
 /**
- * Pure planner that computes orientation-aware dimensions and adaptive H.264/AAC
- * bitrates so compressed videos fit comfortably under the 50 MB Storage limit.
+ * Pure planner that computes orientation-aware dimensions and crisp YouTube-grade
+ * H.264/AAC bitrates fitting safely under the 500 MiB self-hosted Storage limit.
  */
 export function computeCompressionPlan(
   meta: VideoProbeMeta,
-  targetBytes = TARGET_COMPRESSED_BYTES
+  presetOrTargetBytes: VideoQualityPreset | number = 'hd'
 ): CompressionPlan {
-  if (!needsVideoCompression(meta)) {
+  const preset: VideoQualityPreset =
+    typeof presetOrTargetBytes === 'number' ? 'hd' : presetOrTargetBytes;
+  const duration = Math.max(1, meta.durationSeconds || 60);
+  const srcW = meta.width > 0 ? meta.width : 1280;
+  const srcH = meta.height > 0 ? meta.height : 720;
+  const longEdge = Math.max(srcW, srcH);
+  const nativeContainer = isWebNativeContainer(meta);
+  const sourceTotalBitrate = Math.floor((meta.size * 8) / duration);
+
+  // Original Quality: upload .mp4/.webm untouched (<= 500 MiB); convert raw .mov/.mkv at crisp 8 Mbps 1080p
+  if (preset === 'original') {
+    if (nativeContainer) {
+      if (meta.size > MAX_STORAGE_VIDEO_BYTES) {
+        return {
+          action: 'suggest-youtube',
+          reason: `This original video is ${formatMegabytes(meta.size)} (over 500 MB). Choose "HD 1080p" to optimize it sharply, or upload it to YouTube and paste the link below.`,
+        };
+      }
+      return { action: 'direct-upload' };
+    }
+    const scale = longEdge > 1920 ? 1920 / longEdge : 1;
+    return {
+      action: 'compress',
+      targetWidth: toEven(srcW * scale),
+      targetHeight: toEven(srcH * scale),
+      videoBitrate: Math.min(8_000_000, Math.max(3_000_000, sourceTotalBitrate)),
+      audioBitrate: 192_000,
+      frameRate: 30,
+      keyFrameInterval: 2,
+      targetBytes: MAX_STORAGE_VIDEO_BYTES - 15 * 1024 * 1024,
+      tierLabel: '1080p',
+    };
+  }
+
+  // HD 1080p Smart-Skip: if an MP4/WebM is already <= 500 MB, <= 1080p, and <= 6.5 Mbps, upload untouched!
+  if (
+    preset === 'hd' &&
+    nativeContainer &&
+    meta.size <= MAX_STORAGE_VIDEO_BYTES &&
+    longEdge <= 1920 &&
+    sourceTotalBitrate <= HD_SMART_SKIP_MAX_BITRATE
+  ) {
     return { action: 'direct-upload' };
   }
 
-  const duration = Math.max(1, meta.durationSeconds || 60);
-  const isOversized = meta.size > AUTO_COMPRESS_THRESHOLD_BYTES;
+  // Small web-native files under threshold skip unnecessary re-encoding
+  if (!needsVideoCompression(meta, preset)) {
+    return { action: 'direct-upload' };
+  }
 
-  if (isOversized && duration > MAX_AUTO_COMPRESS_DURATION_SECONDS) {
+  if (meta.size > MAX_STORAGE_VIDEO_BYTES && duration > MAX_AUTO_COMPRESS_DURATION_SECONDS) {
     const mins = Math.round(duration / 60);
     return {
       action: 'suggest-youtube',
-      reason: `This video is ~${mins} minutes long (${formatMegabytes(meta.size)}). Videos over 15 minutes are best uploaded to YouTube (Public or Unlisted) and pasted into the Video URL box below — it auto-converts in one step with no size limit.`,
+      reason: `This video is ~${mins} minutes long (${formatMegabytes(meta.size)}). Videos over 20 minutes are best uploaded to YouTube (Public or Unlisted) and pasted into the Video URL box below — it auto-converts in one step with no size limit.`,
     };
   }
 
   let maxLongEdge: number;
   let audioBitrate: number;
   let minVideoBitrate: number;
-  let maxVideoBitrate: number;
+  let targetBitrateCeiling: number;
   let tierLabel: '1080p' | '720p' | '480p';
 
-  if (duration <= 180) {
-    maxLongEdge = 1920;
+  if (preset === 'compact') {
+    maxLongEdge = duration <= 900 ? 1280 : 854;
     audioBitrate = 128_000;
-    minVideoBitrate = 800_000;
-    maxVideoBitrate = 4_200_000;
+    minVideoBitrate = 1_200_000;
+    targetBitrateCeiling = duration <= 900 ? 2_500_000 : 1_500_000;
+    tierLabel = duration <= 900 ? '720p' : '480p';
+  } else if (duration <= 600) {
+    // Crisp YouTube-grade 1080p HD (~5 Mbps) for videos up to 10 minutes
+    maxLongEdge = 1920;
+    audioBitrate = 192_000;
+    minVideoBitrate = 2_800_000;
+    targetBitrateCeiling = 5_000_000;
     tierLabel = '1080p';
-  } else if (duration <= 480) {
+  } else if (duration <= 1200) {
+    // Long 10–20 min videos: crisp 720p (~2.8 Mbps) fitting cleanly under 500 MiB
     maxLongEdge = 1280;
     audioBitrate = 128_000;
-    minVideoBitrate = 550_000;
-    maxVideoBitrate = 2_500_000;
+    minVideoBitrate = 1_500_000;
+    targetBitrateCeiling = 2_800_000;
     tierLabel = '720p';
   } else {
-    maxLongEdge = 854;
-    audioBitrate = 96_000;
-    minVideoBitrate = 320_000;
-    maxVideoBitrate = 1_200_000;
-    tierLabel = '480p';
+    const mins = Math.round(duration / 60);
+    return {
+      action: 'suggest-youtube',
+      reason: `This video is ~${mins} minutes long (${formatMegabytes(meta.size)}). Videos over 20 minutes are best uploaded to YouTube (Public or Unlisted) and pasted into the Video URL box below.`,
+    };
   }
 
-  // Fit inside maxLongEdge × maxShortEdge while preserving aspect ratio (no upscaling)
-  const srcW = meta.width > 0 ? meta.width : 1280;
-  const srcH = meta.height > 0 ? meta.height : 720;
-  const longEdge = Math.max(srcW, srcH);
   const scale = longEdge > maxLongEdge ? maxLongEdge / longEdge : 1;
   const targetWidth = toEven(srcW * scale);
   const targetHeight = toEven(srcH * scale);
 
-  // Reserve 6% for MP4 container metadata & VBR variance
-  const totalBitsBudget = targetBytes * 8 * 0.94;
-  const budgetVideoBitrate = Math.floor(totalBitsBudget / duration - audioBitrate);
+  // Never exceed the 480 MiB safe ceiling even for very long videos
+  const hardTargetBytes =
+    typeof presetOrTargetBytes === 'number'
+      ? Math.min(presetOrTargetBytes, 480 * 1024 * 1024)
+      : 480 * 1024 * 1024;
+  const budgetVideoBitrate = Math.floor((hardTargetBytes * 8 * 0.94) / duration - audioBitrate);
 
-  // If the file is already under 45 MB (e.g. a small .mov needing container conversion),
-  // cap target bitrate near the original bitrate so we don't needlessly inflate file size.
-  const sourceTotalBitrate = Math.floor((meta.size * 8) / duration);
+  const isOversized = meta.size > AUTO_COMPRESS_THRESHOLD_BYTES;
   const effectiveMaxBitrate = isOversized
-    ? maxVideoBitrate
-    : Math.min(maxVideoBitrate, Math.max(minVideoBitrate, sourceTotalBitrate - audioBitrate));
+    ? targetBitrateCeiling
+    : Math.min(targetBitrateCeiling, Math.max(minVideoBitrate, sourceTotalBitrate - audioBitrate));
 
   const videoBitrate = Math.max(
     minVideoBitrate,
     Math.min(effectiveMaxBitrate, budgetVideoBitrate)
   );
+  const estimatedBytes = Math.round(((videoBitrate + audioBitrate) / 8) * duration * 1.06);
 
   return {
     action: 'compress',
@@ -158,7 +220,8 @@ export function computeCompressionPlan(
     videoBitrate,
     audioBitrate,
     frameRate: 30,
-    targetBytes,
+    keyFrameInterval: 2,
+    targetBytes: Math.min(hardTargetBytes, estimatedBytes),
     tierLabel,
   };
 }
@@ -334,6 +397,7 @@ export async function compressVideoInBrowser(
         height: plan.targetHeight,
         fit: 'contain',
         frameRate: plan.frameRate,
+        keyFrameInterval: plan.keyFrameInterval,
         forceTranscode: true,
         hardwareAcceleration: 'no-preference',
         quality: new Quality({

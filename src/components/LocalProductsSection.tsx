@@ -1,14 +1,17 @@
+import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Expand, ExternalLink, MapPin, ShoppingBag, Star, Store } from 'lucide-react';
-import type { DestinationMedia, LocalProduct } from '@/types/tourism';
+import { ArrowRight, Expand, ExternalLink, MapPin, Play, ShoppingBag, Star, Store } from 'lucide-react';
+import type { DestinationMedia, FeaturedVideo, LocalProduct } from '@/types/tourism';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLightbox } from '@/context/LightboxContext';
+import { buildProductGoogleMapsUrl } from '@/services/cmsStorage';
 
 interface LocalProductsSectionProps {
   products: LocalProduct[];
+  onPlayVideo?: (video: FeaturedVideo) => void;
 }
 
-export function LocalProductsSection({ products }: LocalProductsSectionProps) {
+export function LocalProductsSection({ products, onPlayVideo }: LocalProductsSectionProps) {
   const { t, localize } = useLanguage();
   const { openLightbox } = useLightbox();
   const prefersReducedMotion = useReducedMotion();
@@ -52,9 +55,7 @@ export function LocalProductsSection({ products }: LocalProductsSectionProps) {
 
         <div className="flex lg:grid lg:grid-cols-4 gap-4 sm:gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar -mx-4 px-4 lg:mx-0 lg:px-0 pb-2 lg:pb-0">
           {products.map((prod, idx) => {
-            const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-              `${prod.sellerName} ${prod.barangay} Angat Bulacan`
-            )}`;
+            const mapsUrl = buildProductGoogleMapsUrl(prod);
 
             return (
               <motion.article
@@ -67,7 +68,22 @@ export function LocalProductsSection({ products }: LocalProductsSectionProps) {
               >
                 <button
                   type="button"
-                  onClick={() => openLightbox(productMedia, idx)}
+                  onClick={() => {
+                    if (prod.gallery && prod.gallery.length > 0) {
+                      const fullGallery: DestinationMedia[] = [
+                        {
+                          id: `${prod.id}-cover`,
+                          url: prod.imageUrl,
+                          caption: prod.name,
+                          alt: prod.name,
+                        },
+                        ...prod.gallery,
+                      ];
+                      openLightbox(fullGallery, 0);
+                    } else {
+                      openLightbox(productMedia, idx);
+                    }
+                  }}
                   aria-label={`View ${localize(prod.name)} photo full-screen`}
                   className="relative aspect-[16/10] sm:aspect-[4/3] w-full overflow-hidden bg-navy-900 block cursor-pointer"
                 >
@@ -87,8 +103,11 @@ export function LocalProductsSection({ products }: LocalProductsSectionProps) {
                       <span>Featured</span>
                     </span>
                   )}
-                  <span className="absolute bottom-2 left-2.5 sm:bottom-2.5 sm:left-3 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/50 backdrop-blur-sm border border-white/25 flex items-center justify-center">
+                  <span className="absolute bottom-2 left-2.5 sm:bottom-2.5 sm:left-3 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/55 backdrop-blur-sm border border-white/25 text-[10px] font-bold text-white">
                     <Expand className="w-3 h-3 text-gold-300" />
+                    {prod.gallery && prod.gallery.length > 0 && (
+                      <span>+{prod.gallery.length}</span>
+                    )}
                   </span>
                   <span className="absolute bottom-2 right-2.5 sm:bottom-2.5 sm:right-3 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-gold-400 text-navy-950 text-[10.5px] sm:text-xs font-extrabold shadow-sm">
                     {prod.priceRange}
@@ -96,10 +115,15 @@ export function LocalProductsSection({ products }: LocalProductsSectionProps) {
                 </button>
 
                 <div className="p-3.5 sm:p-5 flex-1 flex flex-col">
-                  <h3 className="font-editorial text-base sm:text-lg font-semibold text-navy-900 leading-snug">
-                    {localize(prod.name)}
-                  </h3>
-                  <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-[#2D3B55] leading-relaxed line-clamp-2 sm:line-clamp-none flex-1">
+                  <Link
+                    to={`/products/${prod.slug}`}
+                    className="block group-hover:text-azure-600 transition-colors"
+                  >
+                    <h3 className="font-editorial text-base sm:text-lg font-semibold text-navy-900 leading-snug">
+                      {localize(prod.name)}
+                    </h3>
+                  </Link>
+                  <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-[#2D3B55] leading-relaxed line-clamp-2 sm:line-clamp-3 flex-1">
                     {localize(prod.description)}
                   </p>
 
@@ -123,6 +147,38 @@ export function LocalProductsSection({ products }: LocalProductsSectionProps) {
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
+                    <Link
+                      to={`/products/${prod.slug}`}
+                      className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-ivory-50 hover:bg-[#EFEAE0] border border-[#E5DFD3] text-navy-900 text-[11px] font-bold transition-colors"
+                    >
+                      <span>View Product Details</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                    {prod.videos && prod.videos.length > 0 && onPlayVideo && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const first = prod.videos![0];
+                          onPlayVideo({
+                            id: `prod-vid-${prod.id}-${first.id}`,
+                            slug: `${prod.slug}-${first.id}`,
+                            title: first.title,
+                            description: first.description || prod.description,
+                            categoryLabel: { en: 'Local Product', fil: 'Lokal na Produkto' },
+                            durationLabel: first.durationLabel || '00:30',
+                            thumbnailUrl: first.thumbnailUrl || prod.imageUrl,
+                            sourceType: first.sourceType,
+                            sourceUrl: first.sourceUrl,
+                            startSeconds: first.startSeconds ?? 0,
+                            status: 'published',
+                          });
+                        }}
+                        className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy-900 hover:opacity-92 text-gold-300 text-[11px] font-bold cursor-pointer"
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Watch Product Video</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </motion.article>

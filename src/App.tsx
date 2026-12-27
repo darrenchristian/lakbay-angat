@@ -14,6 +14,7 @@ import { HomePage } from '@/pages/HomePage';
 import { DestinationsPage } from '@/pages/DestinationsPage';
 import { CategoryPage } from '@/pages/CategoryPage';
 import { DestinationDetailPage } from '@/pages/DestinationDetailPage';
+import { ProductDetailPage } from '@/pages/ProductDetailPage';
 import { MapPage } from '@/pages/MapPage';
 import { ItinerariesPage } from '@/pages/ItinerariesPage';
 import { PlanVisitPage } from '@/pages/PlanVisitPage';
@@ -69,7 +70,14 @@ function AppShell() {
             }
           />
           <Route path="/destinations" element={<DestinationsPage />} />
-          <Route path="/destinations/:slug" element={<DestinationDetailPage />} />
+          <Route
+            path="/destinations/:slug"
+            element={<DestinationDetailPage onPlayVideo={(vid) => setActiveVideo(vid)} />}
+          />
+          <Route
+            path="/products/:slug"
+            element={<ProductDetailPage onPlayVideo={(vid) => setActiveVideo(vid)} />}
+          />
           <Route path="/categories/:slug" element={<CategoryPage />} />
           <Route path="/map" element={<MapPage />} />
           <Route path="/itineraries" element={<ItinerariesPage />} />

@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { CheckCircle2, EyeOff, Lock, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { CheckCircle2, EyeOff, Lock, MapPin, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { useCms } from '@/context/CmsContext';
+import { resolveFeatureToggleStatus } from '@/services/cmsStorage';
 import { autoTranslateBatchToFilipino } from '@/services/translateService';
+import { AngatMap } from '@/components/AngatMap';
+import { CoreMediaAttachmentsEditor } from '@/components/core/CoreMediaAttachmentsEditor';
 import type { LocalProduct, PublishStatus } from '@/types/tourism';
 import {
   AdminLockNotice,
@@ -30,12 +33,30 @@ function createEmptyProduct(): LocalProduct {
 }
 
 export function CoreProductsManager() {
-  const { state, canPublish, hasPermission, saveProduct, deleteProduct } = useCms();
+  const { state, categories, publishedDestinations, canPublish, hasPermission, saveProduct, deleteProduct } =
+    useCms();
   const canEdit = hasPermission('manage_products');
 
   const [editing, setEditing] = useState<LocalProduct | null>(null);
+  const [showMapPicker, setShowMapPicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [inlineSaved, setInlineSaved] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+
+  const isExistingEditing = Boolean(editing && state.products.some((p) => p.id === editing.id));
+
+  const autoSaveExistingProduct = async (patch: Partial<LocalProduct>, label: string) => {
+    if (!editing || !isExistingEditing) return;
+    const nextItem: LocalProduct = { ...editing, ...patch };
+    const nextStatus = patch.featured
+      ? resolveFeatureToggleStatus(nextItem.status, true, canPublish)
+      : nextItem.status;
+    const saved = await saveProduct(nextItem, nextStatus);
+    setEditing(saved);
+    setInlineSaved(label);
+    setTimeout(() => setInlineSaved(null), 2500);
+  };
 
   const notify = (msg: string, kind: 'success' | 'error' = 'success') => {
     setFeedback({ kind, text: msg });
@@ -83,16 +104,23 @@ export function CoreProductsManager() {
 
   const handleToggleFeatured = async (prod: LocalProduct) => {
     if (!canPublish) return;
+    setTogglingId(prod.id);
     try {
       const next = !prod.featured;
-      await saveProduct({ ...prod, featured: next }, prod.status);
+      const nextStatus = resolveFeatureToggleStatus(prod.status, next, canPublish);
+      const wasDraft = prod.status === 'draft' && nextStatus === 'published';
+      await saveProduct({ ...prod, featured: next }, nextStatus);
       notify(
         next
-          ? `⭐ "${prod.name.en}" is now featured in the Homepage Carousel & top of Pasalubong.`
-          : `Removed "${prod.name.en}" from featured carousel.`
+          ? wasDraft
+            ? `⭐ Published & featured "${prod.name.en}" live on the homepage!`
+            : `⭐ "${prod.name.en}" is now featured on the Homepage & Top Strip.`
+          : `Removed "${prod.name.en}" from featured.`
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Update failed.', 'error');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -203,20 +231,190 @@ export function CoreProductsManager() {
             />
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-navy-900 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(editing.featured)}
-              onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
-            />
-            <span>⭐ Feature in Homepage Carousel &amp; Pasalubong Spotlight</span>
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-bold uppercase tracking-wider text-ink-500">
+                URL Slug
+              </label>
+              <input
+                type="text"
+                value={editing.slug}
+                onChange={(e) => setEditing({ ...editing, slug: slugify(e.target.value) })}
+                placeholder="auto-generated from name"
+                className="w-full px-3.5 py-2 rounded-xl border border-[#DDD6C7] text-sm font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold uppercase tracking-wider text-ink-500">
+                Availability / Contact Note
+              </label>
+              <input
+                type="text"
+                value={editing.contactNote ?? ''}
+                onChange={(e) => setEditing({ ...editing, contactNote: e.target.value })}
+                placeholder="e.g. Open daily 8 AM – 6 PM"
+                className="w-full px-3.5 py-2 rounded-xl border border-[#DDD6C7] text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Location Coordinates + Expandable Map Pin Picker */}
+          <div className="rounded-2xl border border-[#E5DFD3] bg-ivory-50/75 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-navy-900">
+                <MapPin className="w-3.5 h-3.5 text-[#0F6B4A]" />
+                <span>Shop / Farm Location Coordinates</span>
+              </span>
+              <div className="flex items-center gap-2">
+                {editing.coordinates && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ ...editing, coordinates: undefined })}
+                    className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
+                  >
+                    Clear Coordinates
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowMapPicker((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy-900 text-gold-300 text-xs font-bold cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>{showMapPicker ? 'Hide Map Picker' : 'Pick Location on Map'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                  Latitude
+                </label>
+                <input
+                  type="number"
+                  step="0.000001"
+                  value={editing.coordinates?.lat ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) {
+                      setEditing({ ...editing, coordinates: undefined });
+                      return;
+                    }
+                    setEditing({
+                      ...editing,
+                      coordinates: {
+                        lat: Number(val),
+                        lng: editing.coordinates?.lng ?? 121.022,
+                      },
+                    });
+                  }}
+                  placeholder="14.927880"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6C7] bg-white text-sm font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                  Longitude
+                </label>
+                <input
+                  type="number"
+                  step="0.000001"
+                  value={editing.coordinates?.lng ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) {
+                      setEditing({ ...editing, coordinates: undefined });
+                      return;
+                    }
+                    setEditing({
+                      ...editing,
+                      coordinates: {
+                        lat: editing.coordinates?.lat ?? 14.928,
+                        lng: Number(val),
+                      },
+                    });
+                  }}
+                  placeholder="121.028920"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6C7] bg-white text-sm font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                  Google Maps Query (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={editing.googleMapsQuery ?? ''}
+                  onChange={(e) => setEditing({ ...editing, googleMapsQuery: e.target.value })}
+                  placeholder="Seller name Angat Bulacan"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD6C7] bg-white text-sm"
+                />
+              </div>
+            </div>
+
+            {showMapPicker && (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[11px] text-ink-500">
+                  Click anywhere on the Angat map below to drop a gold pin and auto-fill Latitude
+                  and Longitude.
+                </p>
+                <AngatMap
+                  destinations={publishedDestinations}
+                  categories={categories}
+                  pickerMode
+                  pickerCoords={editing.coordinates ?? null}
+                  heightClass="h-[280px]"
+                  interactiveScrollWheel
+                  onMapCoordinatePick={(coords) =>
+                    setEditing((prev) => (prev ? { ...prev, coordinates: coords } : prev))
+                  }
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-navy-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(editing.featured)}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setEditing({ ...editing, featured: next });
+                  if (isExistingEditing && canPublish) {
+                    void autoSaveExistingProduct({ featured: next }, 'Featured status saved ✓');
+                  }
+                }}
+              />
+              <span>⭐ Feature in Homepage Carousel &amp; Top Strip</span>
+            </label>
+            {inlineSaved && (
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                {inlineSaved}
+              </span>
+            )}
+          </div>
 
           <ImageUploadField
             label="Product Photo"
             value={editing.imageUrl}
             onChange={(imageUrl) => setEditing({ ...editing, imageUrl })}
             folder="products"
+          />
+
+          <CoreMediaAttachmentsEditor
+            folder="products"
+            gallery={editing.gallery ?? []}
+            videos={editing.videos ?? []}
+            defaultTitle={editing.name.en}
+            onChangeGallery={(gallery) => setEditing({ ...editing, gallery })}
+            onChangeVideos={(videos) => setEditing({ ...editing, videos })}
+            onAutoSaveMedia={
+              isExistingEditing && canPublish
+                ? (patch) => autoSaveExistingProduct(patch, 'Media feature saved ✓')
+                : undefined
+            }
           />
 
           <div className="pt-3 border-t border-[#EFEAE0] flex flex-wrap justify-end gap-2.5">
@@ -284,15 +482,18 @@ export function CoreProductsManager() {
               {canPublish && (
                 <button
                   type="button"
+                  disabled={togglingId === prod.id}
                   onClick={() => handleToggleFeatured(prod)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer disabled:opacity-60 ${
                     prod.featured
                       ? 'bg-gold-400/20 border-gold-400 text-[#8A6112]'
                       : 'border-[#DDD6C7] text-ink-500 hover:text-[#8A6112]'
                   }`}
                 >
                   <Star className={`w-3.5 h-3.5 ${prod.featured ? 'fill-current' : ''}`} />
-                  <span>{prod.featured ? 'Featured' : 'Feature'}</span>
+                  <span>
+                    {togglingId === prod.id ? 'Saving...' : prod.featured ? 'Featured' : 'Feature'}
+                  </span>
                 </button>
               )}
 

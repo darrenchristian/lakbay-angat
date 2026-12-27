@@ -12,7 +12,10 @@ import {
   X,
 } from 'lucide-react';
 import { useCms } from '@/context/CmsContext';
+import { resolveFeatureToggleStatus } from '@/services/cmsStorage';
 import { autoTranslateBatchToFilipino } from '@/services/translateService';
+import { CoreCategoriesManager } from '@/components/core/CoreCategoriesManager';
+import { CoreMediaAttachmentsEditor } from '@/components/core/CoreMediaAttachmentsEditor';
 import type { CategorySlug, Destination, PublishStatus } from '@/types/tourism';
 import {
   AdminLockNotice,
@@ -52,11 +55,30 @@ export function CoreDestinationsManager() {
     useCms();
   const canEdit = hasPermission('manage_destinations');
 
+  const [subTab, setSubTab] = useState<'destinations' | 'categories'>('destinations');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | PublishStatus>('all');
   const [editing, setEditing] = useState<Destination | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [inlineSaved, setInlineSaved] = useState<string | null>(null);
+
+  const isExistingEditing = Boolean(
+    editing && state.destinations.some((d) => d.id === editing.id)
+  );
+
+  const autoSaveExistingDestination = async (patch: Partial<Destination>, label: string) => {
+    if (!editing || !isExistingEditing) return;
+    const nextItem: Destination = { ...editing, ...patch };
+    const nextStatus = patch.featured
+      ? resolveFeatureToggleStatus(nextItem.status, true, canPublish)
+      : nextItem.status ?? 'published';
+    const saved = await saveDestination(nextItem, nextStatus);
+    setEditing(saved);
+    setInlineSaved(label);
+    setTimeout(() => setInlineSaved(null), 2500);
+  };
 
   const filtered = useMemo(() => {
     return state.destinations.filter((d) => {
@@ -139,19 +161,24 @@ export function CoreDestinationsManager() {
 
   const handleToggleFeatured = async (dest: Destination) => {
     if (!canPublish) return;
+    setTogglingId(dest.id);
     try {
       const nextFeatured = !dest.featured;
-      await saveDestination(
-        { ...dest, featured: nextFeatured },
-        (dest.status ?? 'published') as PublishStatus
-      );
+      const currentStatus = (dest.status ?? 'published') as PublishStatus;
+      const nextStatus = resolveFeatureToggleStatus(currentStatus, nextFeatured, canPublish);
+      const wasDraft = currentStatus === 'draft' && nextStatus === 'published';
+      await saveDestination({ ...dest, featured: nextFeatured }, nextStatus);
       notify(
         nextFeatured
-          ? `⭐ "${dest.name.en}" is now featured in the Homepage Carousel & Hero Strip.`
-          : `Removed "${dest.name.en}" from featured carousel.`
+          ? wasDraft
+            ? `⭐ Published & featured "${dest.name.en}" live on the homepage!`
+            : `⭐ "${dest.name.en}" is now featured in the Homepage Carousel & Hero Strip.`
+          : `Removed "${dest.name.en}" from featured.`
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not update featured state.', 'error');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -183,6 +210,36 @@ export function CoreDestinationsManager() {
 
   return (
     <div className="space-y-5">
+      {/* Sub-Tab Switcher: Destinations | Tourism Categories */}
+      <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-white border border-[#E5DFD3] shadow-xs">
+        <button
+          type="button"
+          onClick={() => setSubTab('destinations')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            subTab === 'destinations'
+              ? 'bg-navy-900 text-gold-300 shadow-xs'
+              : 'text-ink-500 hover:text-navy-900'
+          }`}
+        >
+          Destinations ({state.destinations.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('categories')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            subTab === 'categories'
+              ? 'bg-navy-900 text-gold-300 shadow-xs'
+              : 'text-ink-500 hover:text-navy-900'
+          }`}
+        >
+          Tourism Categories ({categories.length})
+        </button>
+      </div>
+
+      {subTab === 'categories' ? (
+        <CoreCategoriesManager />
+      ) : (
+        <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-editorial text-2xl font-semibold text-navy-900">Destinations</h2>
@@ -402,15 +459,28 @@ export function CoreDestinationsManager() {
               />
             </div>
             <div className="space-y-1 flex flex-col justify-end pb-1.5">
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-navy-900 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editing.featured)}
-                  onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
-                  className="rounded"
-                />
-                <span>⭐ Feature on Homepage</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-navy-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editing.featured)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setEditing({ ...editing, featured: next });
+                      if (isExistingEditing && canPublish) {
+                        void autoSaveExistingDestination({ featured: next }, 'Saved ✓');
+                      }
+                    }}
+                    className="rounded"
+                  />
+                  <span>⭐ Feature on Homepage</span>
+                </label>
+                {inlineSaved && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    {inlineSaved}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -431,6 +501,20 @@ export function CoreDestinationsManager() {
             value={editing.heroImage}
             onChange={(heroImage) => setEditing({ ...editing, heroImage })}
             folder="destinations"
+          />
+
+          <CoreMediaAttachmentsEditor
+            folder="destinations"
+            gallery={editing.gallery ?? []}
+            videos={editing.videos ?? []}
+            defaultTitle={editing.name.en}
+            onChangeGallery={(gallery) => setEditing({ ...editing, gallery })}
+            onChangeVideos={(videos) => setEditing({ ...editing, videos })}
+            onAutoSaveMedia={
+              isExistingEditing && canPublish
+                ? (patch) => autoSaveExistingDestination(patch, 'Saved ✓')
+                : undefined
+            }
           />
 
           {/* Highlights */}
@@ -554,16 +638,19 @@ export function CoreDestinationsManager() {
               {canPublish && (
                 <button
                   type="button"
+                  disabled={togglingId === dest.id}
                   onClick={() => handleToggleFeatured(dest)}
-                  title={dest.featured ? 'Remove from Homepage Featured Carousel' : 'Feature on Homepage Carousel'}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                  title={dest.featured ? 'Remove from Homepage Featured Strip & Carousel' : 'Feature on Homepage (auto-publishes Drafts)'}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer disabled:opacity-60 ${
                     dest.featured
                       ? 'bg-gold-400/20 border-gold-400 text-[#8A6112]'
                       : 'border-[#DDD6C7] text-ink-500 hover:text-[#8A6112]'
                   }`}
                 >
                   <Star className={`w-3.5 h-3.5 ${dest.featured ? 'fill-current' : ''}`} />
-                  <span>{dest.featured ? 'Featured' : 'Feature'}</span>
+                  <span>
+                    {togglingId === dest.id ? 'Saving...' : dest.featured ? 'Featured' : 'Feature'}
+                  </span>
                 </button>
               )}
 
@@ -623,6 +710,8 @@ export function CoreDestinationsManager() {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

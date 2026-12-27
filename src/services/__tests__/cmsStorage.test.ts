@@ -12,11 +12,17 @@ import {
 import { aggregateVisitorAnalytics } from '@/services/analyticsService';
 import {
   buildCmsStateFromSupabaseResults,
+  buildProductGoogleMapsUrl,
   buildUnifiedFeaturedBanners,
+  buildUnifiedFeaturedImages,
+  buildUnifiedFeaturedStrip,
+  buildUnifiedFeaturedVideos,
   canRoleEditGlobalSite,
   canRolePublish,
   clampHeroVideoTrim,
   normalizeNavbarLogoSettings,
+  resolveActiveCategories,
+  resolveFeatureToggleStatus,
   resolveSaveStatusForRole,
   roleHasPermission,
 } from '@/services/cmsStorage';
@@ -174,7 +180,7 @@ describe('Lakbay Angat V9 — RBAC, 16 Barangays, Unified Featuring, Analytics &
     expect(mapped.officials).toEqual([]);
   });
 
-  it('converts normal YouTube URLs to embed format and enforces 50 MiB video upload cap', () => {
+  it('converts normal YouTube URLs to embed format and enforces 500 MiB video upload cap', () => {
     expect(normalizeYouTubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual({
       videoId: 'dQw4w9WgXcQ',
       embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
@@ -197,7 +203,7 @@ describe('Lakbay Angat V9 — RBAC, 16 Barangays, Unified Featuring, Analytics &
         type: 'video/mp4',
         size: MAX_VIDEO_UPLOAD_BYTES + 1024,
       })
-    ).toMatch(/50 MB/);
+    ).toMatch(/500 MB/);
     expect(
       validateVideoFile({ name: 'photo.jpg', type: 'image/jpeg', size: 5000 })
     ).toMatch(/MP4.*WebM/);
@@ -308,5 +314,171 @@ describe('Lakbay Angat V9 — RBAC, 16 Barangays, Unified Featuring, Analytics &
       backdrop: { enabled: true, shape: 'circle', color: '#081840', paddingPx: 99 },
     });
     expect(clampedHigh.backdrop.paddingPx).toBe(14);
+  });
+
+  it('V21: resolves custom categories safely and interconnects featured videos, images & top strip', () => {
+    const base = createDefaultCmsState();
+
+    // Dynamic categories fallback & custom list
+    expect(resolveActiveCategories(undefined)).toHaveLength(5);
+    const customCat = {
+      id: 'cat-eco',
+      slug: 'eco-adventure',
+      brochureHeading: 'ECO-ADVENTURE',
+      name: { en: 'Eco-Adventure', fil: 'Eko-Adventura' },
+      shortName: { en: 'Adventure', fil: 'Adventura' },
+      tagline: { en: 'Trails & rivers', fil: 'Mga trail' },
+      description: { en: 'Outdoor thrills', fil: 'Kalikasan' },
+      heroImage: '/images/destinations/angat-river.jpg',
+      accentHex: '#0D7C7B',
+      badgeClass: 'text-white',
+      pinHex: '#0D7C7B',
+      iconName: 'Waves' as const,
+    };
+    const resolved = resolveActiveCategories([customCat]);
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].slug).toBe('eco-adventure');
+
+    // Cross-module featured videos + deduplication
+    const destWithMedia = {
+      ...base.destinations[0],
+      status: 'published' as const,
+      featured: true,
+      gallery: [
+        {
+          id: 'g-star',
+          url: 'https://example.com/starred-dest-photo.jpg',
+          caption: { en: 'Golden Hour', fil: 'Gintong Oras' },
+          alt: { en: 'Golden Hour', fil: 'Gintong Oras' },
+          featured: true,
+        },
+      ],
+      videos: [
+        {
+          id: 'dv-1',
+          title: { en: 'Drone Tour', fil: 'Drone Tour' },
+          sourceType: 'mp4' as const,
+          sourceUrl: 'https://example.com/dest-drone.mp4',
+          thumbnailUrl: 'https://example.com/dest-drone.jpg',
+          durationLabel: '01:12',
+          featured: true,
+        },
+        {
+          id: 'dv-hidden',
+          title: { en: 'Unfeatured Clip', fil: 'Unfeatured Clip' },
+          sourceType: 'mp4' as const,
+          sourceUrl: 'https://example.com/unfeatured.mp4',
+          thumbnailUrl: 'https://example.com/unfeatured.jpg',
+          durationLabel: '00:25',
+          featured: false,
+        },
+      ],
+    };
+    const annWithVideo = {
+      ...base.announcements[0],
+      status: 'published' as const,
+      featured: true,
+      videos: [
+        {
+          id: 'av-1',
+          title: { en: 'Fiesta Teaser', fil: 'Fiesta Teaser' },
+          sourceType: 'youtube' as const,
+          sourceUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+          thumbnailUrl: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+          durationLabel: 'YouTube',
+          featured: true,
+        },
+      ],
+    };
+
+    const linkedVideos = buildUnifiedFeaturedVideos({
+      videos: base.videos,
+      destinations: [destWithMedia],
+      announcements: [annWithVideo],
+      products: base.products,
+    });
+    expect(linkedVideos.some((v) => v.sourceUrl === 'https://example.com/dest-drone.mp4')).toBe(true);
+    expect(linkedVideos.some((v) => v.sourceUrl === 'https://example.com/unfeatured.mp4')).toBe(false);
+    expect(
+      linkedVideos.some((v) => v.sourceUrl === 'https://www.youtube.com/embed/dQw4w9WgXcQ')
+    ).toBe(true);
+
+    const linkedImages = buildUnifiedFeaturedImages({
+      images: base.images,
+      destinations: [destWithMedia],
+      announcements: base.announcements,
+      products: base.products,
+    });
+    expect(linkedImages.some((i) => i.imageUrl === 'https://example.com/starred-dest-photo.jpg')).toBe(
+      true
+    );
+
+    const strip = buildUnifiedFeaturedStrip({
+      destinations: [destWithMedia],
+      announcements: [annWithVideo],
+      products: base.products,
+      videos: linkedVideos,
+      images: linkedImages,
+      customBanners: base.banners,
+    });
+    expect(strip.some((s) => s.kind === 'destination')).toBe(true);
+    expect(strip.some((s) => s.kind === 'announcement')).toBe(true);
+    expect(strip.some((s) => s.kind === 'product')).toBe(true);
+    expect(strip.some((s) => s.kind === 'video')).toBe(true);
+    expect(strip.some((s) => s.kind === 'image')).toBe(true);
+  });
+
+  it('V22: supports Local Product coordinates, /products/:slug links, and instant Feature auto-publish', () => {
+    const base = createDefaultCmsState();
+
+    // All default local products carry valid Angat coordinates
+    for (const p of base.products) {
+      expect(p.coordinates?.lat).toBeGreaterThan(14.85);
+      expect(p.coordinates?.lat).toBeLessThan(15.05);
+      expect(p.coordinates?.lng).toBeGreaterThan(120.9);
+      expect(p.coordinates?.lng).toBeLessThan(121.15);
+    }
+
+    // Google Maps URL uses exact lat,lng when present and falls back cleanly otherwise
+    const exact = buildProductGoogleMapsUrl(base.products[0]);
+    expect(exact).toContain('14.891838,121.018589');
+    const fallback = buildProductGoogleMapsUrl({
+      ...base.products[0],
+      coordinates: undefined,
+      googleMapsQuery: undefined,
+    });
+    expect(fallback).toContain(encodeURIComponent(base.products[0].sellerName));
+
+    // Featured product banners & strip route straight to /products/:slug
+    const banners = buildUnifiedFeaturedBanners({
+      destinations: base.destinations,
+      announcements: base.announcements,
+      products: base.products,
+      customBanners: base.banners,
+    });
+    const prodBanner = banners.find((b) => b.sourceKind === 'product');
+    expect(prodBanner?.ctaTo).toMatch(/^\/products\//);
+
+    const strip = buildUnifiedFeaturedStrip({
+      destinations: base.destinations,
+      announcements: base.announcements,
+      products: base.products,
+      videos: base.videos,
+      images: [
+        {
+          ...base.images[0],
+          featured: true,
+        },
+      ],
+      customBanners: base.banners,
+    });
+    const prodStrip = strip.find((s) => s.kind === 'product');
+    expect(prodStrip?.to).toMatch(/^\/products\//);
+    expect(strip.some((s) => s.kind === 'image')).toBe(true);
+
+    // Starring a Draft auto-publishes for publishers, keeps Draft for non-publishers
+    expect(resolveFeatureToggleStatus('draft', true, true)).toBe('published');
+    expect(resolveFeatureToggleStatus('draft', true, false)).toBe('draft');
+    expect(resolveFeatureToggleStatus('published', false, true)).toBe('published');
   });
 });

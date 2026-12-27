@@ -1,27 +1,42 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, Copy, Crosshair, ExternalLink, MapPin } from 'lucide-react';
+import { Check, Copy, Crosshair, ExternalLink, MapPin, ShoppingBag } from 'lucide-react';
 import { AngatMap } from '@/components/AngatMap';
 import { useCms } from '@/context/CmsContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { buildProductGoogleMapsUrl } from '@/services/cmsStorage';
 import type { CategorySlug } from '@/types/tourism';
 
 export function MapPage() {
   const { t, localize } = useLanguage();
-  const { categories, getFilteredDestinations } = useCms();
+  const { categories, publishedProducts, getFilteredDestinations } = useCms();
   const [searchParams] = useSearchParams();
   const initialSpot = searchParams.get('spot') ?? undefined;
+  const initialProduct = searchParams.get('product') ?? undefined;
 
-  const [activeCategory, setActiveCategory] = useState<CategorySlug | 'all'>('all');
+  const [activeCategory, setActiveCategory] = useState<CategorySlug | 'all' | 'products'>(
+    initialProduct ? 'products' : 'all'
+  );
   const [selectedSlug, setSelectedSlug] = useState<string | undefined>(initialSpot);
+  const [selectedProductSlug, setSelectedProductSlug] = useState<string | undefined>(initialProduct);
   const [pickerMode, setPickerMode] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const destinations = useMemo(
-    () => getFilteredDestinations({ categorySlug: activeCategory }),
-    [activeCategory, getFilteredDestinations]
-  );
+  const destinations = useMemo(() => {
+    if (activeCategory === 'products') return [];
+    return getFilteredDestinations({ categorySlug: activeCategory });
+  }, [activeCategory, getFilteredDestinations]);
+
+  const mappedProducts = useMemo(() => {
+    if (activeCategory !== 'all' && activeCategory !== 'products') return [];
+    return publishedProducts.filter(
+      (p) =>
+        p.coordinates &&
+        Number.isFinite(p.coordinates.lat) &&
+        Number.isFinite(p.coordinates.lng)
+    );
+  }, [activeCategory, publishedProducts]);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((cat) => [cat.slug, cat])),
@@ -101,6 +116,7 @@ export function MapPage() {
             onClick={() => {
               setActiveCategory('all');
               setSelectedSlug(undefined);
+              setSelectedProductSlug(undefined);
             }}
             className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition-all shrink-0 cursor-pointer ${
               activeCategory === 'all'
@@ -109,6 +125,22 @@ export function MapPage() {
             }`}
           >
             {t.sections.allCategories}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveCategory('products');
+              setSelectedSlug(undefined);
+              setSelectedProductSlug(undefined);
+            }}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition-all shrink-0 cursor-pointer ${
+              activeCategory === 'products'
+                ? 'bg-[#0F6B4A] text-white shadow-md'
+                : 'bg-white text-[#0F6B4A] hover:bg-[#F3EFE6] border border-[#0F6B4A]/35'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>Local Products / Pasalubong</span>
           </button>
           {categories.map((cat) => {
             const active = activeCategory === cat.slug;
@@ -119,6 +151,7 @@ export function MapPage() {
                 onClick={() => {
                   setActiveCategory(cat.slug);
                   setSelectedSlug(undefined);
+                  setSelectedProductSlug(undefined);
                 }}
                 className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition-all shrink-0 cursor-pointer ${
                   active
@@ -138,9 +171,18 @@ export function MapPage() {
           <div className="lg:col-span-8">
             <AngatMap
               destinations={destinations}
+              products={mappedProducts}
               categories={categories}
               selectedSlug={selectedSlug}
-              onSelectDestination={(slug) => setSelectedSlug(slug)}
+              selectedProductSlug={selectedProductSlug}
+              onSelectDestination={(slug) => {
+                setSelectedProductSlug(undefined);
+                setSelectedSlug(slug);
+              }}
+              onSelectProduct={(slug) => {
+                setSelectedSlug(undefined);
+                setSelectedProductSlug(slug);
+              }}
               onMapCoordinatePick={pickerMode ? handleMapPick : undefined}
               pickerMode={pickerMode}
               heightClass="h-[460px] sm:h-[600px]"
@@ -150,13 +192,69 @@ export function MapPage() {
 
           <div className="lg:col-span-4 bg-white rounded-3xl border border-[#E5DFD3] shadow-sm overflow-hidden">
             <div className="px-5 py-4 bg-navy-900 text-white flex items-center justify-between">
-              <h2 className="font-editorial text-base font-semibold">{t.mapPage.listHeading}</h2>
+              <h2 className="font-editorial text-base font-semibold">
+                {activeCategory === 'products' ? 'Local Products & Pasalubong' : t.mapPage.listHeading}
+              </h2>
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-gold-400/25 text-gold-300">
-                {destinations.length}
+                {destinations.length + mappedProducts.length}
               </span>
             </div>
 
             <div className="max-h-[540px] overflow-y-auto divide-y divide-[#F3EFE6]">
+              {mappedProducts.map((prod) => {
+                const isSelected = prod.slug === selectedProductSlug;
+                return (
+                  <div
+                    key={prod.id}
+                    onClick={() => {
+                      setSelectedSlug(undefined);
+                      setSelectedProductSlug(prod.slug);
+                    }}
+                    className={`p-4 flex items-start gap-3.5 cursor-pointer transition-colors ${
+                      isSelected ? 'bg-[#E9F5F0]' : 'hover:bg-[#FBF9F5]'
+                    }`}
+                  >
+                    <img
+                      src={prod.imageUrl}
+                      alt={localize(prod.name)}
+                      loading="lazy"
+                      className="w-16 h-16 rounded-xl object-cover shrink-0 bg-[#0F6B4A]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="inline-block px-1.5 py-0.5 rounded bg-[#0F6B4A]/15 text-[#0F6B4A] text-[9.5px] font-bold uppercase mr-1.5 align-middle">
+                        Pasalubong
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#5A667D] align-middle">
+                        {prod.barangay}
+                      </span>
+                      <h3 className="font-editorial text-sm font-semibold text-[#081840] truncate mt-0.5">
+                        {localize(prod.name)}
+                      </h3>
+                      <div className="mt-1.5 flex items-center gap-3 text-xs font-bold">
+                        <Link
+                          to={`/products/${prod.slug}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[#0F6B4A] hover:underline"
+                        >
+                          View Product
+                        </Link>
+                        <a
+                          href={buildProductGoogleMapsUrl(prod)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-0.5 text-[#5A667D] hover:text-[#081840]"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>Maps</span>
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
               {destinations.map((dest) => {
                 const cat = categoryMap.get(dest.categorySlug);
                 const isSelected = dest.slug === selectedSlug;
@@ -164,7 +262,10 @@ export function MapPage() {
                 return (
                   <div
                     key={dest.id}
-                    onClick={() => setSelectedSlug(dest.slug)}
+                    onClick={() => {
+                      setSelectedProductSlug(undefined);
+                      setSelectedSlug(dest.slug);
+                    }}
                     className={`p-4 flex items-start gap-3.5 cursor-pointer transition-colors ${
                       isSelected ? 'bg-[#F3EFE6]' : 'hover:bg-[#FBF9F5]'
                     }`}

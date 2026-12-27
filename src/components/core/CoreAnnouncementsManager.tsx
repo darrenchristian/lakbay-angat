@@ -15,7 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import { useCms } from '@/context/CmsContext';
+import { resolveFeatureToggleStatus } from '@/services/cmsStorage';
 import { autoTranslateBatchToFilipino } from '@/services/translateService';
+import { CoreMediaAttachmentsEditor } from '@/components/core/CoreMediaAttachmentsEditor';
 import {
   OFFICIAL_FB_PAGE_URL,
   isValidFacebookPostUrl,
@@ -194,16 +196,39 @@ export function CoreAnnouncementsManager() {
   const handleToggleFeatured = async (item: Announcement) => {
     if (!canPublish) return;
     try {
-      const next = !item.featured;
-      await saveAnnouncement({ ...item, featured: next }, item.status);
+      const currentlyFeatured = Boolean(item.featured || item.pinned);
+      const next = !currentlyFeatured;
+      const nextStatus = resolveFeatureToggleStatus(item.status, next, canPublish);
+      const wasDraft = item.status === 'draft' && nextStatus === 'published';
+      await saveAnnouncement(
+        {
+          ...item,
+          featured: next,
+          pinned: next ? item.pinned : false,
+        },
+        nextStatus
+      );
       notify(
         next
-          ? `⭐ "${item.title.en}" added to Homepage Featured Carousel.`
-          : `Removed "${item.title.en}" from carousel.`
+          ? wasDraft
+            ? `⭐ Published & featured "${item.title.en}" live on the homepage!`
+            : `⭐ "${item.title.en}" added to Homepage Featured Strip & Carousel.`
+          : `Removed "${item.title.en}" from featured.`
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Update failed.', 'error');
     }
+  };
+
+  const autoSaveExistingAnnouncement = async (patch: Partial<Announcement>) => {
+    if (!editing || !state.announcements.some((a) => a.id === editing.id) || !canPublish) return;
+    const nextItem: Announcement = { ...editing, ...patch };
+    const nextStatus = patch.featured
+      ? resolveFeatureToggleStatus(nextItem.status, true, canPublish)
+      : nextItem.status;
+    const saved = await saveAnnouncement(nextItem, nextStatus);
+    setEditing(saved);
+    notify('Saved announcement feature setting live ✓');
   };
 
   return (
@@ -506,12 +531,30 @@ export function CoreAnnouncementsManager() {
             folder="announcements"
           />
 
+          <CoreMediaAttachmentsEditor
+            folder="announcements"
+            gallery={editing.gallery ?? []}
+            videos={editing.videos ?? []}
+            defaultTitle={editing.title.en}
+            onChangeGallery={(gallery) => setEditing({ ...editing, gallery })}
+            onChangeVideos={(videos) => setEditing({ ...editing, videos })}
+            onAutoSaveMedia={
+              state.announcements.some((a) => a.id === editing.id) && canPublish
+                ? autoSaveExistingAnnouncement
+                : undefined
+            }
+          />
+
           <div className="flex flex-wrap gap-5 text-xs font-bold text-navy-900">
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(editing.pinned)}
-                onChange={(e) => setEditing({ ...editing, pinned: e.target.checked })}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setEditing({ ...editing, pinned: next });
+                  void autoSaveExistingAnnouncement({ pinned: next });
+                }}
               />
               <span>Pin First (Navy &amp; Gold Highlight Card)</span>
             </label>
@@ -519,9 +562,13 @@ export function CoreAnnouncementsManager() {
               <input
                 type="checkbox"
                 checked={Boolean(editing.featured)}
-                onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setEditing({ ...editing, featured: next });
+                  void autoSaveExistingAnnouncement({ featured: next });
+                }}
               />
-              <span>⭐ Feature in Homepage Carousel</span>
+              <span>⭐ Feature in Homepage Carousel &amp; Top Strip</span>
             </label>
           </div>
 
@@ -599,13 +646,13 @@ export function CoreAnnouncementsManager() {
                   type="button"
                   onClick={() => handleToggleFeatured(item)}
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                    item.featured
+                    item.featured || item.pinned
                       ? 'bg-gold-400/20 border-gold-400 text-[#8A6112]'
                       : 'border-[#DDD6C7] text-ink-500 hover:text-[#8A6112]'
                   }`}
                 >
-                  <Star className={`w-3.5 h-3.5 ${item.featured ? 'fill-current' : ''}`} />
-                  <span>{item.featured ? 'Featured' : 'Feature'}</span>
+                  <Star className={`w-3.5 h-3.5 ${item.featured || item.pinned ? 'fill-current' : ''}`} />
+                  <span>{item.featured || item.pinned ? 'Featured' : 'Feature'}</span>
                 </button>
               )}
 

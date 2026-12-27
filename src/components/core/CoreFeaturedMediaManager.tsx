@@ -8,19 +8,21 @@ import {
   Lock,
   Pencil,
   Plus,
+  Star,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { useCms } from '@/context/CmsContext';
-import { uploadMediaAsset } from '@/services/cmsStorage';
-import { formatMegabytes } from '@/services/videoCompressionService';
+import { resolveFeatureToggleStatus, uploadMediaAsset } from '@/services/cmsStorage';
+import { formatMegabytes, type VideoQualityPreset } from '@/services/videoCompressionService';
 import {
   normalizeYouTubeUrl,
   prepareAndUploadVideo,
   type VideoPipelineStage,
 } from '@/services/videoUploadService';
 import { VideoUploadProgressBar } from '@/components/core/VideoUploadProgressBar';
+import { VideoQualitySelector } from '@/components/core/VideoQualitySelector';
 import type {
   CategorySlug,
   FeaturedBanner,
@@ -44,6 +46,8 @@ export function CoreFeaturedMediaManager() {
   const {
     state,
     categories,
+    autoLinkedVideos,
+    autoLinkedImages,
     canPublish,
     hasPermission,
     saveBanner,
@@ -60,6 +64,7 @@ export function CoreFeaturedMediaManager() {
   const [editVideo, setEditVideo] = useState<FeaturedVideo | null>(null);
   const [editImage, setEditImage] = useState<FeaturedImage | null>(null);
   const [videoPipeline, setVideoPipeline] = useState<VideoPipelineStage | null>(null);
+  const [videoQuality, setVideoQuality] = useState<VideoQualityPreset>('hd');
   const videoAbortRef = useRef<AbortController | null>(null);
   const [ytNote, setYtNote] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -87,6 +92,7 @@ export function CoreFeaturedMediaManager() {
     try {
       const result = await prepareAndUploadVideo(file, {
         folder: 'videos',
+        quality: videoQuality,
         signal: controller.signal,
         onStage: (stage) => setVideoPipeline(stage),
       });
@@ -527,43 +533,50 @@ export function CoreFeaturedMediaManager() {
                   </select>
                 </div>
               </div>
-              {/* Direct Video Upload Option (Auto-Compresses Large Files) */}
-              <div className="rounded-2xl bg-ivory-50 border border-dashed border-navy-900/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <p className="text-xs sm:text-sm font-bold text-navy-900">
-                    Upload a Video File (MP4 / MOV / WebM — large files auto-compress!)
-                  </p>
-                  <p className="text-[11px] text-ink-500">
-                    Files over 45 MB (like 400 MB camera or CapCut exports) are automatically
-                    compressed in your browser before uploading. For 15+ minute videos, paste a
-                    YouTube link below.
-                  </p>
+              {/* Direct Video Upload Option (Crisp HD 1080p / Original up to 500 MB) */}
+              <div className="rounded-2xl bg-ivory-50 border border-dashed border-navy-900/25 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs sm:text-sm font-bold text-navy-900">
+                      Upload a Video File (MP4 / MOV / WebM — up to 500 MB)
+                    </p>
+                    <p className="text-[11px] text-ink-500">
+                      Large files upload safely in 6 MB chunks. Default{' '}
+                      <strong>HD 1080p</strong> keeps sharp ~5 Mbps quality (no blurry crunching).
+                      For 20+ minute videos, paste a YouTube link below.
+                    </p>
+                  </div>
+                  <label
+                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${
+                      videoPipeline !== null
+                        ? 'bg-[#DDD6C7] text-ink-500 cursor-not-allowed'
+                        : 'bg-navy-900 text-gold-300 hover:opacity-92 cursor-pointer'
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {videoPipeline !== null
+                        ? videoPipeline.stage === 'compressing'
+                          ? `Optimizing ${videoPipeline.percent}%`
+                          : videoPipeline.stage === 'uploading'
+                          ? `Uploading ${videoPipeline.percent}%`
+                          : 'Analyzing...'
+                        : 'Upload Video'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mov,.m4v,.mkv"
+                      onChange={handleVideoUpload}
+                      disabled={videoPipeline !== null}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
-                <label
-                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${
-                    videoPipeline !== null
-                      ? 'bg-[#DDD6C7] text-ink-500 cursor-not-allowed'
-                      : 'bg-navy-900 text-gold-300 hover:opacity-92 cursor-pointer'
-                  }`}
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>
-                    {videoPipeline !== null
-                      ? videoPipeline.stage === 'compressing'
-                        ? `Compressing ${videoPipeline.percent}%`
-                        : videoPipeline.stage === 'uploading'
-                        ? `Uploading ${videoPipeline.percent}%`
-                        : 'Analyzing...'
-                      : 'Upload Video'}
-                  </span>
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mov,.m4v,.mkv"
-                    onChange={handleVideoUpload}
-                    disabled={videoPipeline !== null}
-                    className="hidden"
-                  />
-                </label>
+                <VideoQualitySelector
+                  value={videoQuality}
+                  onChange={setVideoQuality}
+                  disabled={videoPipeline !== null}
+                />
               </div>
               {videoPipeline && (
                 <VideoUploadProgressBar status={videoPipeline} onCancel={handleCancelVideoUpload} />
@@ -689,7 +702,30 @@ export function CoreFeaturedMediaManager() {
                     {v.sourceType.toUpperCase()} · {v.durationLabel} · start {v.startSeconds ?? 0}s
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {canPublish && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const next = !v.featured;
+                        const nextStatus = resolveFeatureToggleStatus(v.status, next, canPublish);
+                        await saveVideoWithSingleMain({ ...v, featured: next }, nextStatus);
+                        notify(
+                          next
+                            ? `⭐ "${v.title.en}" is now set as Main Featured Video & live.`
+                            : `Unfeatured "${v.title.en}".`
+                        );
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                        v.featured
+                          ? 'bg-gold-400/20 border-gold-400 text-[#8A6112]'
+                          : 'border-[#DDD6C7] text-ink-500 hover:text-[#8A6112]'
+                      }`}
+                    >
+                      <Star className={`w-3.5 h-3.5 ${v.featured ? 'fill-current' : ''}`} />
+                      <span>{v.featured ? 'Featured' : 'Feature'}</span>
+                    </button>
+                  )}
                   {canPublish || (v.status ?? 'published') === 'draft' ? (
                     <button
                       type="button"
@@ -729,6 +765,38 @@ export function CoreFeaturedMediaManager() {
               </div>
             ))}
           </div>
+
+          {autoLinkedVideos.length > 0 && (
+            <div className="rounded-2xl border border-gold-400/50 bg-gold-400/8 p-4 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#8A6112]">
+                Auto-Linked from Destinations, Announcements &amp; Products ({autoLinkedVideos.length})
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {autoLinkedVideos.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-[#E5DFD3]"
+                  >
+                    <img
+                      src={v.thumbnailUrl}
+                      alt={v.title.en}
+                      className="w-16 h-10 rounded-lg object-cover bg-navy-900 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-navy-900 truncate">{v.title.en}</p>
+                      <p className="text-[11px] text-ink-500 truncate">
+                        {v.sourceOriginLabel?.en || v.categoryLabel.en} · {v.durationLabel}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-ink-500">
+                To edit or unfeature an auto-linked video, open its parent Destination, Announcement,
+                or Local Product.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -861,7 +929,30 @@ export function CoreFeaturedMediaManager() {
                     </h3>
                     <p className="text-[11px] text-ink-500 truncate">{img.locationLabel}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 mt-auto pt-2 border-t border-[#F3EFE6]">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-auto pt-2 border-t border-[#F3EFE6]">
+                    {canPublish && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const next = !img.featured;
+                          const nextStatus = resolveFeatureToggleStatus(img.status, next, canPublish);
+                          await saveImage({ ...img, featured: next }, nextStatus);
+                          notify(
+                            next
+                              ? `⭐ "${img.title.en}" is now featured live in the Top Strip!`
+                              : `Removed "${img.title.en}" from Top Featured Strip.`
+                          );
+                        }}
+                        className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                          img.featured
+                            ? 'bg-gold-400/20 border-gold-400 text-[#8A6112]'
+                            : 'border-[#DDD6C7] text-ink-500 hover:text-[#8A6112]'
+                        }`}
+                      >
+                        <Star className={`w-3 h-3 ${img.featured ? 'fill-current' : ''}`} />
+                        <span>{img.featured ? 'Featured' : 'Feature'}</span>
+                      </button>
+                    )}
                     {canPublish || (img.status ?? 'published') === 'draft' ? (
                       <button
                         type="button"
@@ -905,6 +996,38 @@ export function CoreFeaturedMediaManager() {
               </div>
             ))}
           </div>
+
+          {autoLinkedImages.length > 0 && (
+            <div className="rounded-2xl border border-gold-400/50 bg-gold-400/8 p-4 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#8A6112]">
+                Auto-Linked from Destinations, Announcements &amp; Products ({autoLinkedImages.length})
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {autoLinkedImages.map((img) => (
+                  <div
+                    key={img.id}
+                    className="rounded-xl overflow-hidden bg-white border border-[#E5DFD3]"
+                  >
+                    <img
+                      src={img.imageUrl}
+                      alt={img.title.en}
+                      className="w-full aspect-[16/10] object-cover bg-navy-900"
+                    />
+                    <div className="p-2">
+                      <p className="text-[11px] font-bold text-navy-900 truncate">{img.title.en}</p>
+                      <p className="text-[10px] text-ink-500 truncate">
+                        {img.sourceOriginLabel?.en || img.locationLabel}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-ink-500">
+                To edit or unfeature an auto-linked photo, open its parent Destination, Announcement,
+                or Local Product.
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>

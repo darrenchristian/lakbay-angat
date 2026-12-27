@@ -70,8 +70,8 @@ export function HomePage({ onOpenFilm, onPlayVideo, filmOpen }: HomePageProps) {
           : undefined
       }
     >
-      {/* 1. Cinematic Video Hero + Featured Strip + Pride Stats */}
-      <HeroSection onOpenFilm={onOpenFilm} filmOpen={filmOpen} />
+      {/* 1. Cinematic Video Hero + Unified Featured Strip + Pride Stats */}
+      <HeroSection onOpenFilm={onOpenFilm} onPlayVideo={onPlayVideo} filmOpen={filmOpen} />
 
       {/* Featured Promotional Banners Carousel (Unified: Destinations, Events, Products & Custom) */}
       {visibility.featuredBanners && (
@@ -80,12 +80,12 @@ export function HomePage({ onOpenFilm, onPlayVideo, filmOpen }: HomePageProps) {
 
       {/* Tourism Announcements & Advisories */}
       {visibility.announcements && (
-        <AnnouncementsSection announcements={publishedAnnouncements} />
+        <AnnouncementsSection announcements={publishedAnnouncements} onPlayVideo={onPlayVideo} />
       )}
 
       {/* Local Products & Pasalubong of Angat */}
       {visibility.localProducts && (
-        <LocalProductsSection products={publishedProducts} />
+        <LocalProductsSection products={publishedProducts} onPlayVideo={onPlayVideo} />
       )}
 
       {/* 01. Five Pillars Editorial Magazine Bento */}

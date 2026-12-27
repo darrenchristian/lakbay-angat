@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createDefaultCmsState } from '@/data/defaultSiteSettings';
-import { categories } from '@/data/categories';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   buildUnifiedFeaturedBanners,
+  buildUnifiedFeaturedImages,
+  buildUnifiedFeaturedStrip,
+  buildUnifiedFeaturedVideos,
   canRoleEditGlobalSite,
   canRolePublish,
   clampHeroVideoTrim,
@@ -12,6 +14,7 @@ import {
   loadCmsState,
   loadLocalCmsState,
   replaceAllCmsInSupabase,
+  resolveActiveCategories,
   resolveSaveStatusForRole,
   restoreStaffSession,
   roleHasPermission,
@@ -40,6 +43,7 @@ import type {
   StaffPermission,
   StaffRoleDefinition,
   StaffUser,
+  UnifiedFeaturedStripItem,
 } from '@/types/tourism';
 
 interface CmsContextValue {
@@ -54,12 +58,16 @@ interface CmsContextValue {
   publishedProducts: LocalProduct[];
   publishedBanners: FeaturedBanner[];
   unifiedFeaturedBanners: FeaturedBanner[];
+  unifiedFeaturedStrip: UnifiedFeaturedStripItem[];
   publishedVideos: FeaturedVideo[];
   publishedImages: FeaturedImage[];
+  autoLinkedVideos: FeaturedVideo[];
+  autoLinkedImages: FeaturedImage[];
   categories: Category[];
   staffRoles: StaffRoleDefinition[];
   getCategoryBySlug: (slug: string) => Category | undefined;
   getDestinationBySlug: (slug: string, includeDrafts?: boolean) => Destination | undefined;
+  getProductBySlug: (slug: string, includeDrafts?: boolean) => LocalProduct | undefined;
   getFilteredDestinations: (filter?: DestinationFilter, includeDrafts?: boolean) => Destination[];
   getCategoryCounts: () => Record<CategorySlug, number>;
   // Auth & Granular Permissions
@@ -401,11 +409,12 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Enforce least-privilege on the client: Editors without global design
-      // permissions may only update History, Itineraries, and Plan Your Visit.
+      // permissions may only update History, Itineraries, Plan Your Visit, and Categories.
       const merged: SiteSettings = canEditGlobal
         ? next
         : {
             ...state.settings,
+            categories: next.categories ?? state.settings.categories,
             heritageSection: next.heritageSection ?? state.settings.heritageSection,
             itinerariesSection: next.itinerariesSection ?? state.settings.itinerariesSection,
             planVisitSection: next.planVisitSection ?? state.settings.planVisitSection,
@@ -514,6 +523,11 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
     () => state.banners.filter((b) => (b.status ?? 'published') === 'published' && b.active),
     [state.banners]
   );
+  const activeCategories = useMemo(
+    () => resolveActiveCategories(state.settings.categories),
+    [state.settings.categories]
+  );
+
   const unifiedFeaturedBanners = useMemo(
     () =>
       buildUnifiedFeaturedBanners({
@@ -525,17 +539,57 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
     [state.destinations, state.announcements, state.products, state.banners]
   );
   const publishedVideos = useMemo(
-    () => state.videos.filter((v) => (v.status ?? 'published') === 'published'),
-    [state.videos]
+    () =>
+      buildUnifiedFeaturedVideos({
+        videos: state.videos,
+        destinations: state.destinations,
+        announcements: state.announcements,
+        products: state.products,
+      }),
+    [state.videos, state.destinations, state.announcements, state.products]
+  );
+  const autoLinkedVideos = useMemo(
+    () => publishedVideos.filter((v) => v.isAutoLinked),
+    [publishedVideos]
   );
   const publishedImages = useMemo(
-    () => state.images.filter((i) => (i.status ?? 'published') === 'published'),
-    [state.images]
+    () =>
+      buildUnifiedFeaturedImages({
+        images: state.images,
+        destinations: state.destinations,
+        announcements: state.announcements,
+        products: state.products,
+        fallbackCategorySlug: activeCategories[0]?.slug,
+      }),
+    [state.images, state.destinations, state.announcements, state.products, activeCategories]
+  );
+  const autoLinkedImages = useMemo(
+    () => publishedImages.filter((i) => i.isAutoLinked),
+    [publishedImages]
+  );
+  const unifiedFeaturedStrip = useMemo(
+    () =>
+      buildUnifiedFeaturedStrip({
+        destinations: state.destinations,
+        announcements: state.announcements,
+        products: state.products,
+        videos: publishedVideos,
+        images: publishedImages,
+        customBanners: state.banners,
+      }),
+    [
+      state.destinations,
+      state.announcements,
+      state.products,
+      publishedVideos,
+      publishedImages,
+      state.banners,
+    ]
   );
 
   const getCategoryBySlug = useCallback(
-    (slug: string) => categories.find((c) => c.slug === slug),
-    []
+    (slug: string) => activeCategories.find((c) => c.slug === slug),
+    [activeCategories]
   );
 
   const getDestinationBySlug = useCallback(
@@ -544,6 +598,14 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       return pool.find((d) => d.slug === slug);
     },
     [state.destinations, publishedDestinations]
+  );
+
+  const getProductBySlug = useCallback(
+    (slug: string, includeDrafts = false) => {
+      const pool = includeDrafts ? state.products : publishedProducts;
+      return pool.find((p) => p.slug === slug);
+    },
+    [state.products, publishedProducts]
   );
 
   const getFilteredDestinations = useCallback(
@@ -576,19 +638,15 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const getCategoryCounts = useCallback((): Record<CategorySlug, number> => {
-    return {
-      'heritage-religious': publishedDestinations.filter(
-        (d) => d.categorySlug === 'heritage-religious'
-      ).length,
-      'nature-based': publishedDestinations.filter((d) => d.categorySlug === 'nature-based').length,
-      'farm-tourism': publishedDestinations.filter((d) => d.categorySlug === 'farm-tourism').length,
-      'leisure-recreational': publishedDestinations.filter(
-        (d) => d.categorySlug === 'leisure-recreational'
-      ).length,
-      'food-gastronomy': publishedDestinations.filter((d) => d.categorySlug === 'food-gastronomy')
-        .length,
-    };
-  }, [publishedDestinations]);
+    const counts: Record<CategorySlug, number> = {};
+    for (const cat of activeCategories) {
+      counts[cat.slug] = 0;
+    }
+    for (const dest of publishedDestinations) {
+      counts[dest.categorySlug] = (counts[dest.categorySlug] ?? 0) + 1;
+    }
+    return counts;
+  }, [activeCategories, publishedDestinations]);
 
   const value = useMemo<CmsContextValue>(
     () => ({
@@ -602,12 +660,16 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       publishedProducts,
       publishedBanners,
       unifiedFeaturedBanners,
+      unifiedFeaturedStrip,
       publishedVideos,
       publishedImages,
-      categories,
+      autoLinkedVideos,
+      autoLinkedImages,
+      categories: activeCategories,
       staffRoles: state.roles,
       getCategoryBySlug,
       getDestinationBySlug,
+      getProductBySlug,
       getFilteredDestinations,
       getCategoryCounts,
       login,
@@ -646,10 +708,15 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       publishedProducts,
       publishedBanners,
       unifiedFeaturedBanners,
+      unifiedFeaturedStrip,
       publishedVideos,
       publishedImages,
+      autoLinkedVideos,
+      autoLinkedImages,
+      activeCategories,
       getCategoryBySlug,
       getDestinationBySlug,
+      getProductBySlug,
       getFilteredDestinations,
       getCategoryCounts,
       login,

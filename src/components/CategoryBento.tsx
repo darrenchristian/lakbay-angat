@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Landmark, Mountain, Sprout, Trees, UtensilsCrossed } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import { CategoryIcon } from '@/components/CategoryIcon';
 import type { Category, CategorySlug } from '@/types/tourism';
 import { useLanguage } from '@/context/LanguageContext';
 
@@ -8,14 +9,6 @@ interface CategoryBentoProps {
   categories: Category[];
   counts: Record<CategorySlug, number>;
 }
-
-const iconMap = {
-  Landmark,
-  Mountain,
-  Sprout,
-  Trees,
-  UtensilsCrossed,
-} as const;
 
 export function CategoryBento({ categories, counts }: CategoryBentoProps) {
   const { t, localize } = useLanguage();
@@ -49,7 +42,6 @@ export function CategoryBento({ categories, counts }: CategoryBentoProps) {
         {/* Horizontal Swipe Rail on Mobile, Asymmetric Magazine Bento Grid on Desktop */}
         <div className="flex md:grid md:grid-cols-6 lg:grid-cols-12 gap-4 md:gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 pb-2 md:pb-0">
           {categories.map((cat, idx) => {
-            const Icon = iconMap[cat.iconName];
             const count = counts[cat.slug] ?? 0;
 
             const spanClass =
@@ -57,7 +49,7 @@ export function CategoryBento({ categories, counts }: CategoryBentoProps) {
                 ? 'snap-start shrink-0 w-[74vw] max-w-[265px] md:w-auto md:max-w-none md:col-span-6 lg:col-span-7 min-h-[215px] sm:min-h-[390px]'
                 : idx === 1
                 ? 'snap-start shrink-0 w-[74vw] max-w-[265px] md:w-auto md:max-w-none md:col-span-6 lg:col-span-5 min-h-[215px] sm:min-h-[390px]'
-                : 'snap-start shrink-0 w-[74vw] max-w-[265px] md:w-auto md:max-w-none md:col-span-2 lg:col-span-4 min-h-[215px] sm:min-h-[320px]';
+                : 'snap-start shrink-0 w-[74vw] max-w-[265px] md:w-auto md:max-w-none md:col-span-3 lg:col-span-4 min-h-[215px] sm:min-h-[320px]';
 
             return (
               <motion.div
@@ -86,9 +78,9 @@ export function CategoryBento({ categories, counts }: CategoryBentoProps) {
                       className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-[10.5px] sm:text-xs font-bold text-white shadow-sm backdrop-blur-md border border-white/20"
                       style={{ backgroundColor: `${cat.accentHex}D9` }}
                     >
-                      <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F2D28B]" />
+                      <CategoryIcon iconName={cat.iconName} className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F2D28B]" />
                       <span>
-                        {count} {count === 1 ? 'Collection' : 'Landmarks'}
+                        {count} {count === 1 ? 'Place' : 'Places'}
                       </span>
                     </span>
 

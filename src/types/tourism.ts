@@ -50,12 +50,24 @@ export type CutoutGroup = 'officials' | 'tourism-staff' | 'cso-partners';
 
 export type CutoutHierarchyTier = 'mayor' | 'tourism-officer' | 'councilor' | 'staff-partner';
 
-export type CategorySlug =
-  | 'heritage-religious'
-  | 'nature-based'
-  | 'farm-tourism'
-  | 'leisure-recreational'
-  | 'food-gastronomy';
+export type CategorySlug = string;
+
+export type CategoryIconName =
+  | 'Landmark'
+  | 'Mountain'
+  | 'Sprout'
+  | 'Trees'
+  | 'UtensilsCrossed'
+  | 'Compass'
+  | 'Waves'
+  | 'Camera'
+  | 'Music'
+  | 'ShoppingBag'
+  | 'Church'
+  | 'Tent'
+  | 'Coffee'
+  | 'Sparkles'
+  | 'MapPin';
 
 export interface Category {
   id: string;
@@ -69,7 +81,7 @@ export interface Category {
   accentHex: string;
   badgeClass: string;
   pinHex: string;
-  iconName: 'Landmark' | 'Mountain' | 'Sprout' | 'Trees' | 'UtensilsCrossed';
+  iconName: CategoryIconName;
 }
 
 export interface DestinationMedia {
@@ -78,6 +90,19 @@ export interface DestinationMedia {
   caption: LocalizedText;
   alt: LocalizedText;
   isPrimary?: boolean;
+  featured?: boolean;
+}
+
+export interface ModuleVideoAttachment {
+  id: string;
+  title: LocalizedText;
+  description?: LocalizedText;
+  sourceType: 'mp4' | 'hls' | 'youtube';
+  sourceUrl: string;
+  thumbnailUrl: string;
+  durationLabel: string;
+  startSeconds?: number;
+  featured?: boolean;
 }
 
 export interface VenueSpotlight {
@@ -109,6 +134,7 @@ export interface Destination {
   highlights: LocalizedText[];
   heroImage: string;
   gallery: DestinationMedia[];
+  videos?: ModuleVideoAttachment[];
   spotlights?: VenueSpotlight[];
   featured?: boolean;
   yearEstablished?: string;
@@ -176,6 +202,8 @@ export interface FeaturedVideo {
   startSeconds?: number;
   featured?: boolean;
   status?: PublishStatus;
+  sourceOriginLabel?: LocalizedText;
+  isAutoLinked?: boolean;
 }
 
 export interface FeaturedImage {
@@ -187,7 +215,33 @@ export interface FeaturedImage {
   imageUrl: string;
   spanWide?: boolean;
   destinationSlug?: string;
+  featured?: boolean;
   status?: PublishStatus;
+  sourceOriginLabel?: LocalizedText;
+  isAutoLinked?: boolean;
+}
+
+export type UnifiedFeaturedItemKind =
+  | 'destination'
+  | 'announcement'
+  | 'product'
+  | 'video'
+  | 'image'
+  | 'banner';
+
+export interface UnifiedFeaturedStripItem {
+  id: string;
+  kind: UnifiedFeaturedItemKind;
+  badge: LocalizedText;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  locationOrMeta: string;
+  imageUrl: string;
+  accentHex: string;
+  to?: string;
+  externalUrl?: string;
+  video?: FeaturedVideo;
+  photo?: DestinationMedia;
 }
 
 export interface Announcement {
@@ -200,6 +254,8 @@ export interface Announcement {
   ctaLabel?: LocalizedText;
   ctaUrl?: string;
   imageUrl?: string;
+  gallery?: DestinationMedia[];
+  videos?: ModuleVideoAttachment[];
   pinned?: boolean;
   featured?: boolean;
   source?: 'manual' | 'facebook';
@@ -218,7 +274,14 @@ export interface LocalProduct {
   sellerName: string;
   barangay: string;
   contactNote?: string;
+  coordinates?: {
+    lat: number;
+    lng: number;
+  };
+  googleMapsQuery?: string;
   imageUrl: string;
+  gallery?: DestinationMedia[];
+  videos?: ModuleVideoAttachment[];
   featured?: boolean;
   status: PublishStatus;
 }
@@ -411,6 +474,7 @@ export interface SiteSettings {
   };
   themeColors: ThemeColors;
   sectionVisibility: SectionVisibility;
+  categories?: Category[];
 }
 
 export interface OfficialRecord {

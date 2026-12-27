@@ -7,9 +7,12 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
   Announcement,
+  Category,
   CmsState,
   Destination,
   FeaturedBanner,
+  FeaturedImage,
+  FeaturedVideo,
   HeroVideoSettings,
   LocalProduct,
   NavbarLogoSettings,
@@ -19,7 +22,9 @@ import type {
   StaffRole,
   StaffRoleDefinition,
   StaffUser,
+  UnifiedFeaturedStripItem,
 } from '@/types/tourism';
+import { categories as defaultCategories } from '@/data/categories';
 
 export const CMS_STORAGE_KEY = 'lakbay-angat-cms-state-v1';
 export const CMS_LOCAL_SESSION_KEY = 'lakbay-angat-core-session-v1';
@@ -174,6 +179,37 @@ export function resolveSaveStatusForRole(
 }
 
 /**
+ * When a user with Publish permission stars an item as Featured,
+ * automatically publish Drafts so it appears live on the homepage immediately.
+ */
+export function resolveFeatureToggleStatus(
+  currentStatus: PublishStatus | undefined,
+  nextFeatured: boolean,
+  canPublish: boolean
+): PublishStatus {
+  const safeCurrent: PublishStatus = currentStatus ?? 'published';
+  if (nextFeatured && canPublish) return 'published';
+  return safeCurrent;
+}
+
+/**
+ * Build a Google Maps link for a Local Product using exact lat/lng when provided,
+ * falling back cleanly to googleMapsQuery or seller + barangay.
+ */
+export function buildProductGoogleMapsUrl(product: LocalProduct): string {
+  if (
+    product.coordinates &&
+    Number.isFinite(product.coordinates.lat) &&
+    Number.isFinite(product.coordinates.lng)
+  ) {
+    return `https://www.google.com/maps/search/?api=1&query=${product.coordinates.lat},${product.coordinates.lng}`;
+  }
+  const fallbackQuery =
+    product.googleMapsQuery?.trim() || `${product.sellerName} ${product.barangay} Angat Bulacan`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery)}`;
+}
+
+/**
  * Derive unified Homepage Featured Carousel banners directly from 1-click Featured
  * Destinations, Announcements, and Local Products — plus any optional Custom Promo Banners.
  */
@@ -237,8 +273,8 @@ export function buildUnifiedFeaturedBanners(params: {
       },
       title: p.name,
       subtitle: p.description,
-      ctaLabel: { en: 'View Local Products', fil: 'Tingnan ang Produkto' },
-      ctaTo: '/#local-products',
+      ctaLabel: { en: 'View Product', fil: 'Tingnan ang Produkto' },
+      ctaTo: `/products/${p.slug}`,
       imageUrl: p.imageUrl,
       accentHex: '#0F6B4A',
       active: true,
@@ -252,6 +288,334 @@ export function buildUnifiedFeaturedBanners(params: {
 
   // Balanced editorial mix: announcements first, then featured destinations, products, then custom promos
   return [...fromAnnouncements, ...fromDestinations, ...fromProducts, ...custom];
+}
+
+function normalizeMediaUrlKey(url: string): string {
+  return (url || '').trim().toLowerCase().replace(/\/+$/, '');
+}
+
+/**
+ * Resolve active tourism categories from SiteSettings, falling back safely
+ * to the 5 official default categories when none are saved yet.
+ */
+export function resolveActiveCategories(configured?: Category[] | null): Category[] {
+  if (Array.isArray(configured) && configured.length > 0) {
+    return configured.filter((c) => Boolean(c && c.slug && c.name?.en));
+  }
+  return defaultCategories;
+}
+
+/**
+ * Cross-module Featured Videos hub:
+ * Combines standalone published Featured Videos with any video attachments
+ * marked `featured: true` inside published Destinations, Announcements, or Local Products.
+ */
+export function buildUnifiedFeaturedVideos(params: {
+  videos: FeaturedVideo[];
+  destinations: Destination[];
+  announcements: Announcement[];
+  products: LocalProduct[];
+}): FeaturedVideo[] {
+  const standalone = params.videos.filter((v) => (v.status ?? 'published') === 'published');
+  const seenUrls = new Set(standalone.map((v) => normalizeMediaUrlKey(v.sourceUrl)));
+  const linked: FeaturedVideo[] = [];
+
+  const pushLinked = (
+    item: {
+      id: string;
+      title: { en: string; fil: string };
+      description?: { en: string; fil: string };
+      sourceType: 'mp4' | 'hls' | 'youtube';
+      sourceUrl: string;
+      thumbnailUrl: string;
+      durationLabel: string;
+      startSeconds?: number;
+      featured?: boolean;
+    },
+    fallbackThumb: string,
+    categoryLabel: { en: string; fil: string },
+    originLabel: { en: string; fil: string },
+    slugPrefix: string
+  ) => {
+    if (!item.featured || !item.sourceUrl?.trim()) return;
+    const key = normalizeMediaUrlKey(item.sourceUrl);
+    if (seenUrls.has(key)) return;
+    seenUrls.add(key);
+    linked.push({
+      id: `linked-vid-${slugPrefix}-${item.id}`,
+      slug: `${slugPrefix}-${item.id}`,
+      title: item.title,
+      description:
+        item.description?.en || item.description?.fil
+          ? item.description
+          : originLabel,
+      categoryLabel,
+      durationLabel: item.durationLabel || '00:30',
+      thumbnailUrl: item.thumbnailUrl || fallbackThumb || '/images/destinations/angat-river.jpg',
+      sourceType: item.sourceType,
+      sourceUrl: item.sourceUrl,
+      startSeconds: item.startSeconds ?? 0,
+      featured: false,
+      status: 'published',
+      sourceOriginLabel: originLabel,
+      isAutoLinked: true,
+    });
+  };
+
+  for (const dest of params.destinations) {
+    if ((dest.status ?? 'published') !== 'published') continue;
+    for (const vid of dest.videos ?? []) {
+      pushLinked(
+        vid,
+        dest.heroImage,
+        { en: 'Destination Video', fil: 'Video ng Pook' },
+        { en: `From Destination: ${dest.name.en}`, fil: `Mula sa Pook: ${dest.name.fil || dest.name.en}` },
+        `dest-${dest.slug}`
+      );
+    }
+  }
+
+  for (const ann of params.announcements) {
+    if (ann.status !== 'published') continue;
+    for (const vid of ann.videos ?? []) {
+      pushLinked(
+        vid,
+        ann.imageUrl || '/images/media/cinema-festival-dance.jpg',
+        { en: 'Event & Advisory', fil: 'Kaganapan at Abiso' },
+        { en: `From Advisory: ${ann.title.en}`, fil: `Mula sa Abiso: ${ann.title.fil || ann.title.en}` },
+        `ann-${ann.slug}`
+      );
+    }
+  }
+
+  for (const prod of params.products) {
+    if (prod.status !== 'published') continue;
+    for (const vid of prod.videos ?? []) {
+      pushLinked(
+        vid,
+        prod.imageUrl,
+        { en: 'Local Product', fil: 'Lokal na Produkto' },
+        { en: `From Pasalubong: ${prod.name.en}`, fil: `Mula sa Produkto: ${prod.name.fil || prod.name.en}` },
+        `prod-${prod.slug}`
+      );
+    }
+  }
+
+  return [...standalone, ...linked];
+}
+
+/**
+ * Cross-module Featured Images hub:
+ * Combines standalone published Featured Images with any gallery photos
+ * marked `featured: true` inside published Destinations, Announcements, or Local Products.
+ */
+export function buildUnifiedFeaturedImages(params: {
+  images: FeaturedImage[];
+  destinations: Destination[];
+  announcements: Announcement[];
+  products: LocalProduct[];
+  fallbackCategorySlug?: string;
+}): FeaturedImage[] {
+  const standalone = params.images.filter((i) => (i.status ?? 'published') === 'published');
+  const seenUrls = new Set(standalone.map((i) => normalizeMediaUrlKey(i.imageUrl)));
+  const linked: FeaturedImage[] = [];
+  const defaultCatSlug = params.fallbackCategorySlug || defaultCategories[0].slug;
+
+  for (const dest of params.destinations) {
+    if ((dest.status ?? 'published') !== 'published') continue;
+    for (const media of dest.gallery ?? []) {
+      if (!media.featured || !media.url?.trim()) continue;
+      const key = normalizeMediaUrlKey(media.url);
+      if (seenUrls.has(key)) continue;
+      seenUrls.add(key);
+      linked.push({
+        id: `linked-img-dest-${dest.id}-${media.id}`,
+        title: media.caption?.en ? media.caption : dest.name,
+        caption: dest.tagline,
+        locationLabel: `${dest.name.en} · ${dest.barangay}`,
+        categorySlug: dest.categorySlug || defaultCatSlug,
+        imageUrl: media.url,
+        destinationSlug: dest.slug,
+        status: 'published',
+        sourceOriginLabel: {
+          en: `From Destination: ${dest.name.en}`,
+          fil: `Mula sa Pook: ${dest.name.fil || dest.name.en}`,
+        },
+        isAutoLinked: true,
+      });
+    }
+  }
+
+  for (const ann of params.announcements) {
+    if (ann.status !== 'published') continue;
+    for (const media of ann.gallery ?? []) {
+      if (!media.featured || !media.url?.trim()) continue;
+      const key = normalizeMediaUrlKey(media.url);
+      if (seenUrls.has(key)) continue;
+      seenUrls.add(key);
+      linked.push({
+        id: `linked-img-ann-${ann.id}-${media.id}`,
+        title: media.caption?.en ? media.caption : ann.title,
+        caption: ann.body,
+        locationLabel: ann.eventDate || 'Angat Tourism Update',
+        categorySlug: defaultCatSlug,
+        imageUrl: media.url,
+        status: 'published',
+        sourceOriginLabel: {
+          en: `From Advisory: ${ann.title.en}`,
+          fil: `Mula sa Abiso: ${ann.title.fil || ann.title.en}`,
+        },
+        isAutoLinked: true,
+      });
+    }
+  }
+
+  for (const prod of params.products) {
+    if (prod.status !== 'published') continue;
+    for (const media of prod.gallery ?? []) {
+      if (!media.featured || !media.url?.trim()) continue;
+      const key = normalizeMediaUrlKey(media.url);
+      if (seenUrls.has(key)) continue;
+      seenUrls.add(key);
+      linked.push({
+        id: `linked-img-prod-${prod.id}-${media.id}`,
+        title: media.caption?.en ? media.caption : prod.name,
+        caption: prod.description,
+        locationLabel: `${prod.sellerName} · ${prod.barangay}`,
+        categorySlug: 'food-gastronomy',
+        imageUrl: media.url,
+        status: 'published',
+        sourceOriginLabel: {
+          en: `From Pasalubong: ${prod.name.en}`,
+          fil: `Mula sa Produkto: ${prod.name.fil || prod.name.en}`,
+        },
+        isAutoLinked: true,
+      });
+    }
+  }
+
+  return [...standalone, ...linked];
+}
+
+/**
+ * Unified Top Featured Strip below Hero ("FEATURED IN ANGAT"):
+ * Surfaces ALL published items tagged Featured across Destinations, Announcements,
+ * Local Products, Featured Videos (incl. auto-linked), Featured Images (starred), and Custom Banners.
+ */
+export function buildUnifiedFeaturedStrip(params: {
+  destinations: Destination[];
+  announcements: Announcement[];
+  products: LocalProduct[];
+  videos: FeaturedVideo[];
+  images: FeaturedImage[];
+  customBanners: FeaturedBanner[];
+}): UnifiedFeaturedStripItem[] {
+  const items: UnifiedFeaturedStripItem[] = [];
+
+  for (const d of params.destinations) {
+    if ((d.status ?? 'published') !== 'published' || !d.featured) continue;
+    items.push({
+      id: `strip-dest-${d.id}`,
+      kind: 'destination',
+      badge: { en: 'Destination', fil: 'Destinasyon' },
+      title: d.name,
+      subtitle: d.tagline,
+      locationOrMeta: d.barangay,
+      imageUrl: d.heroImage,
+      accentHex: '#1D56B8',
+      to: `/destinations/${d.slug}`,
+    });
+  }
+
+  for (const a of params.announcements) {
+    if (a.status !== 'published' || !(a.featured || a.pinned)) continue;
+    const isExt = Boolean(a.ctaUrl && /^https?:\/\//i.test(a.ctaUrl));
+    items.push({
+      id: `strip-ann-${a.id}`,
+      kind: 'announcement',
+      badge: a.pinned
+        ? { en: 'Pinned Advisory', fil: 'Mahalagang Abiso' }
+        : { en: 'Event / Advisory', fil: 'Kaganapan / Abiso' },
+      title: a.title,
+      subtitle: a.body,
+      locationOrMeta: a.eventDate,
+      imageUrl: a.imageUrl || '/images/media/cinema-festival-dance.jpg',
+      accentHex: '#B88424',
+      to: isExt ? undefined : a.ctaUrl || '/#announcements',
+      externalUrl: isExt ? a.ctaUrl : undefined,
+    });
+  }
+
+  for (const p of params.products) {
+    if (p.status !== 'published' || !p.featured) continue;
+    items.push({
+      id: `strip-prod-${p.id}`,
+      kind: 'product',
+      badge: { en: 'Pasalubong', fil: 'Produkto' },
+      title: p.name,
+      subtitle: p.description,
+      locationOrMeta: `${p.priceRange} · ${p.barangay}`,
+      imageUrl: p.imageUrl,
+      accentHex: '#0F6B4A',
+      to: `/products/${p.slug}`,
+    });
+  }
+
+  for (const v of params.videos) {
+    if ((v.status ?? 'published') !== 'published') continue;
+    if (!v.featured && !v.isAutoLinked) continue;
+    items.push({
+      id: `strip-vid-${v.id}`,
+      kind: 'video',
+      badge: { en: 'Video', fil: 'Video' },
+      title: v.title,
+      subtitle: v.sourceOriginLabel || v.description,
+      locationOrMeta: v.durationLabel,
+      imageUrl: v.thumbnailUrl,
+      accentHex: '#9E2A2B',
+      video: v,
+    });
+  }
+
+  for (const img of params.images) {
+    if ((img.status ?? 'published') !== 'published') continue;
+    if (!img.featured && !img.isAutoLinked) continue;
+    items.push({
+      id: `strip-img-${img.id}`,
+      kind: 'image',
+      badge: { en: 'Photo', fil: 'Larawan' },
+      title: img.title,
+      subtitle: img.sourceOriginLabel || img.caption,
+      locationOrMeta: img.locationLabel,
+      imageUrl: img.imageUrl,
+      accentHex: '#5B4B8A',
+      photo: {
+        id: img.id,
+        url: img.imageUrl,
+        caption: img.title,
+        alt: img.title,
+      },
+    });
+  }
+
+  for (const b of params.customBanners) {
+    if ((b.status ?? 'published') !== 'published' || !b.active) continue;
+    const isExt = /^https?:\/\//i.test(b.ctaTo || '');
+    items.push({
+      id: `strip-banner-${b.id}`,
+      kind: 'banner',
+      badge: b.badge || { en: 'Spotlight', fil: 'Tampok' },
+      title: b.title,
+      subtitle: b.subtitle,
+      locationOrMeta: 'Angat Spotlight',
+      imageUrl: b.imageUrl,
+      accentHex: b.accentHex || '#0B2259',
+      to: isExt ? undefined : b.ctaTo,
+      externalUrl: isExt ? b.ctaTo : undefined,
+    });
+  }
+
+  return items;
 }
 
 /**
@@ -322,6 +686,7 @@ export function buildCmsStateFromSupabaseResults(
             ...defaultSiteSettings.sectionVisibility,
             ...s.sectionVisibility,
           },
+          categories: Array.isArray(s.categories) && s.categories.length > 0 ? s.categories : undefined,
         }
       : fallback.settings,
     destinations: Array.isArray(results.destinations)
@@ -410,6 +775,10 @@ export function loadLocalCmsState(): CmsState {
           ...defaultSiteSettings.sectionVisibility,
           ...parsed.settings?.sectionVisibility,
         },
+        categories:
+          Array.isArray(parsed.settings?.categories) && parsed.settings.categories.length > 0
+            ? parsed.settings.categories
+            : undefined,
       },
       officials: parsed.officials?.length ? parsed.officials : fallback.officials,
       roles: parsed.roles?.length ? parsed.roles : fallback.roles,

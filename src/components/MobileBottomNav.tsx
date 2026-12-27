@@ -6,8 +6,10 @@ export function MobileBottomNav() {
   const { t } = useLanguage();
   const { pathname } = useLocation();
 
-  // Hide on individual destination detail pages so the sticky "Get Directions + Share" dock has the bottom slot cleanly
-  const isDetailPage = pathname.startsWith('/destinations/') && pathname.length > '/destinations/'.length;
+  // Hide on individual destination & product detail pages so the sticky "Get Directions + Share" dock has the bottom slot cleanly
+  const isDetailPage =
+    (pathname.startsWith('/destinations/') && pathname.length > '/destinations/'.length) ||
+    (pathname.startsWith('/products/') && pathname.length > '/products/'.length);
   if (isDetailPage) return null;
 
   const items = [

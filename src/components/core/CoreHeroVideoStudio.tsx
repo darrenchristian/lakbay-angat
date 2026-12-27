@@ -20,13 +20,14 @@ import {
 } from 'lucide-react';
 import { useCms } from '@/context/CmsContext';
 import { clampHeroVideoTrim, uploadMediaAsset } from '@/services/cmsStorage';
-import { formatMegabytes } from '@/services/videoCompressionService';
+import { formatMegabytes, type VideoQualityPreset } from '@/services/videoCompressionService';
 import {
   capturePosterFrameFromVideo,
   prepareAndUploadVideo,
   type VideoPipelineStage,
 } from '@/services/videoUploadService';
 import { VideoUploadProgressBar } from '@/components/core/VideoUploadProgressBar';
+import { VideoQualitySelector } from '@/components/core/VideoQualitySelector';
 import type {
   HeroMediaMode,
   HeroSlide,
@@ -66,6 +67,7 @@ export function CoreHeroVideoStudio() {
     formatSecondsMmSs(state.settings.heroVideo.trimEndSeconds)
   );
   const [videoPipeline, setVideoPipeline] = useState<VideoPipelineStage | null>(null);
+  const [videoQuality, setVideoQuality] = useState<VideoQualityPreset>('hd');
   const videoAbortRef = useRef<AbortController | null>(null);
   const [uploadingSlides, setUploadingSlides] = useState(false);
   const [capturingPoster, setCapturingPoster] = useState(false);
@@ -191,6 +193,7 @@ export function CoreHeroVideoStudio() {
     try {
       const result = await prepareAndUploadVideo(file, {
         folder: 'hero-videos',
+        quality: videoQuality,
         signal: controller.signal,
         onStage: (stage) => setVideoPipeline(stage),
       });
@@ -509,43 +512,50 @@ export function CoreHeroVideoStudio() {
         {/* MODE 1: VIDEO */}
         {mediaMode === 'video' && (
           <div className="space-y-5 pt-2">
-            {/* Self-Service Video Upload Box (Auto-Compresses Large Files) */}
-            <div className="rounded-2xl bg-ivory-50 border border-dashed border-navy-900/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-sm font-bold text-navy-900">
-                  Upload a New Hero Video (MP4 / MOV / WebM — auto-compress!)
-                </p>
-                <p className="text-xs text-ink-500">
-                  Large files over <strong>45 MB</strong> (like 400 MB camera or CapCut exports)
-                  are automatically compressed in your browser before uploading. Duration &amp;
-                  poster image are detected automatically.
-                </p>
+            {/* Self-Service Video Upload Box (Crisp HD 1080p / Original up to 500 MB) */}
+            <div className="rounded-2xl bg-ivory-50 border border-dashed border-navy-900/25 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-navy-900">
+                    Upload a New Hero Video (MP4 / MOV / WebM — up to 500 MB)
+                  </p>
+                  <p className="text-xs text-ink-500">
+                    Uploads safely in 6 MB chunks with crisp <strong>HD 1080p</strong> (~5 Mbps) or{' '}
+                    <strong>Original</strong> untouched quality. Duration &amp; poster image are
+                    detected automatically.
+                  </p>
+                </div>
+                <label
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shrink-0 transition-colors ${
+                    !canEditGlobalSite || videoPipeline !== null
+                      ? 'bg-[#DDD6C7] text-ink-500 cursor-not-allowed'
+                      : 'bg-navy-900 text-gold-300 hover:opacity-92 cursor-pointer'
+                  }`}
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>
+                    {videoPipeline !== null
+                      ? videoPipeline.stage === 'compressing'
+                        ? `Optimizing ${videoPipeline.percent}%`
+                        : videoPipeline.stage === 'uploading'
+                        ? `Uploading ${videoPipeline.percent}%`
+                        : 'Analyzing...'
+                      : 'Upload Video'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mov,.m4v,.mkv"
+                    onChange={handleVideoFileUpload}
+                    disabled={!canEditGlobalSite || videoPipeline !== null}
+                    className="hidden"
+                  />
+                </label>
               </div>
-              <label
-                className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shrink-0 transition-colors ${
-                  !canEditGlobalSite || videoPipeline !== null
-                    ? 'bg-[#DDD6C7] text-ink-500 cursor-not-allowed'
-                    : 'bg-navy-900 text-gold-300 hover:opacity-92 cursor-pointer'
-                }`}
-              >
-                <Upload className="w-4 h-4" />
-                <span>
-                  {videoPipeline !== null
-                    ? videoPipeline.stage === 'compressing'
-                      ? `Compressing ${videoPipeline.percent}%`
-                      : videoPipeline.stage === 'uploading'
-                      ? `Uploading ${videoPipeline.percent}%`
-                      : 'Analyzing...'
-                    : 'Upload Video'}
-                </span>
-                <input
-                  type="file"
-                  accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mov,.m4v,.mkv"
-                  onChange={handleVideoFileUpload}
-                  disabled={!canEditGlobalSite || videoPipeline !== null}
-                  className="hidden"
-                />
-              </label>
+              <VideoQualitySelector
+                value={videoQuality}
+                onChange={setVideoQuality}
+                disabled={!canEditGlobalSite || videoPipeline !== null}
+              />
             </div>
 
             {videoPipeline && (

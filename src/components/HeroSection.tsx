@@ -6,7 +6,7 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
-  MapPin,
+  Expand,
   Pause,
   Play,
   Search,
@@ -16,16 +16,20 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useCms } from '@/context/CmsContext';
+import { useLightbox } from '@/context/LightboxContext';
 import { PrideStatIconGlyph } from '@/components/PrideStatIcon';
+import type { FeaturedVideo, UnifiedFeaturedStripItem } from '@/types/tourism';
 
 interface HeroSectionProps {
   onOpenFilm: () => void;
+  onPlayVideo?: (video: FeaturedVideo) => void;
   filmOpen: boolean;
 }
 
-export function HeroSection({ onOpenFilm, filmOpen }: HeroSectionProps) {
+export function HeroSection({ onOpenFilm, onPlayVideo, filmOpen }: HeroSectionProps) {
   const { t, localize } = useLanguage();
-  const { state, publishedDestinations } = useCms();
+  const { state, unifiedFeaturedStrip, publishedDestinations } = useCms();
+  const { openLightbox } = useLightbox();
   const prefersReducedMotion = useReducedMotion();
   const navigate = useNavigate();
 
@@ -47,8 +51,20 @@ export function HeroSection({ onOpenFilm, filmOpen }: HeroSectionProps) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [slideshowPaused, setSlideshowPaused] = useState(false);
 
-  const featuredSpots = publishedDestinations.filter((d) => d.featured).slice(0, 5);
-  const stripSpots = featuredSpots.length ? featuredSpots : publishedDestinations.slice(0, 5);
+  const fallbackStripItems: UnifiedFeaturedStripItem[] = publishedDestinations.slice(0, 5).map((d) => ({
+    id: `fallback-${d.id}`,
+    kind: 'destination',
+    badge: { en: 'Destination', fil: 'Destinasyon' },
+    title: d.name,
+    subtitle: d.tagline,
+    locationOrMeta: d.barangay,
+    imageUrl: d.heroImage,
+    accentHex: '#1D56B8',
+    to: `/destinations/${d.slug}`,
+  }));
+  const stripItems: UnifiedFeaturedStripItem[] = unifiedFeaturedStrip.length
+    ? unifiedFeaturedStrip
+    : fallbackStripItems;
 
   // Sync muted preference when Admin updates `defaultSoundEnabled` live
   useEffect(() => {
@@ -496,8 +512,8 @@ export function HeroSection({ onOpenFilm, filmOpen }: HeroSectionProps) {
         </div>
       </div>
 
-      {/* Unified Featured Destinations Strip BELOW Hero */}
-      {sectionVisibility.featuredStrip && stripSpots.length > 0 && (
+      {/* Unified "Featured in Angat" Strip BELOW Hero (Destinations, Events, Products, Videos, Photos & Banners) */}
+      {sectionVisibility.featuredStrip && stripItems.length > 0 && (
         <div
           className={`relative z-10 text-white py-6 sm:py-8 border-b border-white/10 ${
             stickyBg ? 'ambient-frost-dark' : 'bg-[var(--theme-navy-dark)]'
@@ -510,66 +526,132 @@ export function HeroSection({ onOpenFilm, filmOpen }: HeroSectionProps) {
                 <span className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[var(--theme-accent-gold-light)]">
                   {t.hero.featuredRailLabel}
                 </span>
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-white/75">
+                  {stripItems.length}
+                </span>
               </div>
 
-              <span className="lg:hidden text-[11px] text-white/60">{t.hero.swipeHint} →</span>
+              <span className="sm:hidden text-[11px] text-white/60">{t.hero.swipeHint} →</span>
 
-              <div className="hidden sm:flex lg:hidden items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => scrollRail(-1)}
-                  aria-label="Scroll featured destinations left"
-                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollRail(1)}
-                  aria-label="Scroll featured destinations right"
-                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              {stripItems.length > 1 && (
+                <div className="hidden sm:flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => scrollRail(-1)}
+                    aria-label="Scroll featured items left"
+                    className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollRail(1)}
+                    aria-label="Scroll featured items right"
+                    className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
 
             <div
               ref={railRef}
-              className="flex lg:grid lg:grid-cols-5 gap-3.5 sm:gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar -mx-4 px-4 lg:mx-0 lg:px-0 pb-1"
+              className="flex gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1"
             >
-              {stripSpots.map((spot) => (
-                <Link
-                  key={spot.slug}
-                  to={`/destinations/${spot.slug}`}
-                  className="group snap-start shrink-0 w-[72vw] max-w-[265px] lg:w-auto lg:max-w-none flex flex-col rounded-2xl overflow-hidden bg-[var(--theme-navy-primary)] border border-white/12 hover:border-[var(--theme-accent-gold)]/55 shadow-md hover:shadow-xl transition-all duration-300"
-                >
-                  <div className="relative aspect-[16/10] overflow-hidden bg-[var(--theme-navy-dark)]">
-                    <img
-                      src={spot.heroImage}
-                      alt={localize(spot.name)}
-                      loading="lazy"
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-106"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[var(--theme-navy-dark)]/80 via-transparent to-transparent" />
-                    <span className="absolute bottom-2 left-2.5 inline-flex items-center gap-1 text-[10px] font-semibold text-white/95">
-                      <MapPin className="w-3 h-3 text-[var(--theme-accent-gold)] shrink-0" />
-                      <span className="truncate">{spot.barangay}</span>
-                    </span>
-                    <span className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[var(--theme-accent-gold)]/90 text-[var(--theme-navy-dark)] flex items-center justify-center shadow opacity-90 group-hover:opacity-100 group-hover:rotate-12 transition-all">
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                  <div className="p-3 sm:p-3.5 flex-1 flex flex-col">
-                    <h2 className="font-editorial text-sm sm:text-[15px] font-semibold text-white group-hover:text-[var(--theme-accent-gold-light)] transition-colors line-clamp-1">
-                      {localize(spot.name)}
-                    </h2>
-                    <p className="text-[11px] text-white/70 line-clamp-2 mt-1 leading-snug">
-                      {localize(spot.tagline)}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+              {stripItems.map((item) => {
+                const actionIcon =
+                  item.kind === 'video' ? (
+                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                  ) : item.kind === 'image' ? (
+                    <Expand className="w-3.5 h-3.5" />
+                  ) : (
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  );
+
+                const cardClass =
+                  'group snap-start shrink-0 w-[72vw] max-w-[265px] sm:w-[255px] lg:w-[244px] flex flex-col rounded-2xl overflow-hidden bg-[var(--theme-navy-primary)] border border-white/12 hover:border-[var(--theme-accent-gold)]/55 shadow-md hover:shadow-xl transition-all duration-300 text-left cursor-pointer';
+
+                const cardInner = (
+                  <>
+                    <div className="relative aspect-[16/10] overflow-hidden bg-[var(--theme-navy-dark)] w-full">
+                      <img
+                        src={item.imageUrl}
+                        alt={localize(item.title)}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-106"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[var(--theme-navy-dark)]/85 via-transparent to-black/10" />
+                      <span
+                        className="absolute top-2 left-2.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider text-white shadow-sm backdrop-blur-sm border border-white/15"
+                        style={{ backgroundColor: `${item.accentHex}E6` }}
+                      >
+                        {localize(item.badge)}
+                      </span>
+                      <span className="absolute bottom-2 left-2.5 inline-flex items-center gap-1 text-[10px] font-semibold text-white/90 max-w-[82%] truncate">
+                        <span className="truncate">{item.locationOrMeta}</span>
+                      </span>
+                      <span className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[var(--theme-accent-gold)]/92 text-[var(--theme-navy-dark)] flex items-center justify-center shadow opacity-95 group-hover:opacity-100 group-hover:scale-105 transition-all">
+                        {actionIcon}
+                      </span>
+                    </div>
+                    <div className="p-3 sm:p-3.5 flex-1 flex flex-col w-full">
+                      <h2 className="font-editorial text-sm sm:text-[15px] font-semibold text-white group-hover:text-[var(--theme-accent-gold-light)] transition-colors line-clamp-1">
+                        {localize(item.title)}
+                      </h2>
+                      <p className="text-[11px] text-white/70 line-clamp-2 mt-1 leading-snug">
+                        {localize(item.subtitle)}
+                      </p>
+                    </div>
+                  </>
+                );
+
+                if (item.kind === 'video' && item.video) {
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => (onPlayVideo ? onPlayVideo(item.video!) : onOpenFilm())}
+                      className={cardClass}
+                    >
+                      {cardInner}
+                    </button>
+                  );
+                }
+
+                if (item.kind === 'image' && item.photo) {
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => openLightbox([item.photo!], 0)}
+                      className={cardClass}
+                    >
+                      {cardInner}
+                    </button>
+                  );
+                }
+
+                if (item.externalUrl) {
+                  return (
+                    <a
+                      key={item.id}
+                      href={item.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cardClass}
+                    >
+                      {cardInner}
+                    </a>
+                  );
+                }
+
+                return (
+                  <Link key={item.id} to={item.to || '/destinations'} className={cardClass}>
+                    {cardInner}
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </div>

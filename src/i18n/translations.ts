@@ -27,7 +27,7 @@ export const uiTranslations = {
       muteVideo: 'Mute video audio',
       soundOff: 'Sound Off',
       soundOn: 'Sound On',
-      featuredRailLabel: 'Featured Destinations',
+      featuredRailLabel: 'Featured in Angat',
       swipeHint: 'Swipe to explore',
     },
     prideStats: [
@@ -219,7 +219,7 @@ export const uiTranslations = {
       muteVideo: 'I-mute ang tunog ng video',
       soundOff: 'Walang Tunog',
       soundOn: 'May Tunog',
-      featuredRailLabel: 'Mga Tampok na Destinasyon',
+      featuredRailLabel: 'Tampok sa Angat',
       swipeHint: 'I-swipe upang makita',
     },
     prideStats: [

@@ -1,14 +1,16 @@
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   MAX_STORAGE_VIDEO_BYTES,
-  RETRY_COMPRESSED_BYTES,
   compressVideoInBrowser,
   computeCompressionPlan,
   formatMegabytes,
   probeLocalVideoMetadata,
+  type VideoQualityPreset,
 } from '@/services/videoCompressionService';
 
-export const MAX_VIDEO_UPLOAD_BYTES = MAX_STORAGE_VIDEO_BYTES; // 50 MiB (matches supabase/config.jsonc)
+export const MAX_VIDEO_UPLOAD_BYTES = MAX_STORAGE_VIDEO_BYTES; // 500 MiB self-hosted limit
+export const TUS_UPLOAD_THRESHOLD_BYTES = 40 * 1024 * 1024; // 40 MiB -> switch to 6 MiB TUS chunks
+export const TUS_CHUNK_SIZE_BYTES = 6 * 1024 * 1024; // 6 MiB (Cloudflare Free Tunnel safe)
 
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v', 'mkv']);
 
@@ -90,9 +92,79 @@ export function validateVideoFile(file: { name: string; type: string; size: numb
   if (typeErr) return typeErr;
   if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
     const mb = (file.size / (1024 * 1024)).toFixed(1);
-    return `Video is ${mb} MB, which exceeds the 50 MB storage upload limit.`;
+    return `Video is ${mb} MB, which exceeds the 500 MB storage upload limit.`;
   }
   return null;
+}
+
+/**
+ * Resumable 6 MiB chunked TUS upload (passes safely through Cloudflare Free Tunnel's 100 MB request cap).
+ * Lazily imports `tus-js-client` so zero bytes are added to the public homepage bundle.
+ */
+async function uploadVideoViaTus(params: {
+  file: File;
+  safePath: string;
+  supabaseUrl: string;
+  accessToken: string;
+  supabaseKey: string;
+  onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const { file, safePath, supabaseUrl, accessToken, supabaseKey, onProgress, signal } = params;
+  const tus = await import('tus-js-client');
+
+  if (signal?.aborted) {
+    throw new DOMException('Upload canceled.', 'AbortError');
+  }
+
+  const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/storage/v1/upload/resumable`;
+
+  await new Promise<void>((resolve, reject) => {
+    const upload = new tus.Upload(file, {
+      endpoint,
+      retryDelays: [0, 1500, 3000, 5000],
+      chunkSize: TUS_CHUNK_SIZE_BYTES,
+      removeFingerprintOnSuccess: true,
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        apikey: supabaseKey,
+        'x-upsert': 'true',
+      },
+      metadata: {
+        bucketName: 'lakbay-media',
+        objectName: safePath,
+        contentType: file.type || 'video/mp4',
+        cacheControl: '3600',
+      },
+      onError(err) {
+        cleanup();
+        reject(err instanceof Error ? err : new Error(String(err)));
+      },
+      onProgress(bytesUploaded, bytesTotal) {
+        if (bytesTotal > 0 && onProgress) {
+          onProgress(Math.min(99, Math.round((bytesUploaded / bytesTotal) * 100)));
+        }
+      },
+      onSuccess() {
+        cleanup();
+        onProgress?.(100);
+        resolve();
+      },
+    });
+
+    const onAbort = () => {
+      void upload.abort(true);
+      cleanup();
+      reject(new DOMException('Upload canceled.', 'AbortError'));
+    };
+
+    const cleanup = () => {
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+    upload.start();
+  });
 }
 
 /**
@@ -131,6 +203,21 @@ export async function uploadVideoAsset(
 
   const ext = file.name.split('.').pop()?.toLowerCase() || 'mp4';
   const safePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  if (file.size > TUS_UPLOAD_THRESHOLD_BYTES) {
+    await uploadVideoViaTus({
+      file,
+      safePath,
+      supabaseUrl,
+      accessToken,
+      supabaseKey,
+      onProgress,
+      signal,
+    });
+    const { data } = supabase.storage.from('lakbay-media').getPublicUrl(safePath);
+    return data.publicUrl;
+  }
+
   const uploadUrl = `${supabaseUrl}/storage/v1/object/lakbay-media/${safePath}`;
 
   await new Promise<void>((resolve, reject) => {
@@ -200,11 +287,12 @@ export async function prepareAndUploadVideo(
   file: File,
   options: {
     folder?: string;
+    quality?: VideoQualityPreset;
     onStage?: (status: VideoPipelineStage) => void;
     signal?: AbortSignal;
   } = {}
 ): Promise<PreparedVideoUploadResult> {
-  const { folder = 'videos', onStage, signal } = options;
+  const { folder = 'videos', quality = 'hd', onStage, signal } = options;
   const typeErr = validateVideoFileType(file);
   if (typeErr) throw new Error(typeErr);
 
@@ -219,14 +307,17 @@ export async function prepareAndUploadVideo(
     throw new DOMException('Upload canceled.', 'AbortError');
   }
 
-  const plan = computeCompressionPlan({
-    name: file.name,
-    type: file.type,
-    size: file.size,
-    durationSeconds: inspected.durationSeconds,
-    width: inspected.width,
-    height: inspected.height,
-  });
+  const plan = computeCompressionPlan(
+    {
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      durationSeconds: inspected.durationSeconds,
+      width: inspected.width,
+      height: inspected.height,
+    },
+    quality
+  );
 
   if (plan.action === 'suggest-youtube') {
     throw new Error(plan.reason);
@@ -237,10 +328,11 @@ export async function prepareAndUploadVideo(
 
   if (plan.action === 'compress') {
     wasCompressed = true;
+    const mbps = (plan.videoBitrate / 1_000_000).toFixed(1);
     onStage?.({
       stage: 'compressing',
       percent: 2,
-      detail: `Compressing ${formatMegabytes(file.size)} → mobile-friendly ${plan.tierLabel} MP4...`,
+      detail: `Optimizing ${formatMegabytes(file.size)} → crisp ${plan.tierLabel} MP4 (${mbps} Mbps)...`,
     });
 
     fileToUpload = await compressVideoInBrowser(file, {
@@ -250,13 +342,13 @@ export async function prepareAndUploadVideo(
         onStage?.({
           stage: 'compressing',
           percent: pct,
-          detail: `Compressing ${formatMegabytes(file.size)} → ${plan.tierLabel} MP4 (${pct}%)`,
+          detail: `Optimizing → ${plan.tierLabel} MP4 at ${mbps} Mbps (${pct}%)`,
         });
       },
     });
 
-    // Safety retry if VBR overshoot left file slightly above Supabase Storage cap
-    if (fileToUpload.size > MAX_VIDEO_UPLOAD_BYTES - 512 * 1024) {
+    // Safety retry only if file somehow exceeded the 500 MiB self-hosted ceiling
+    if (fileToUpload.size > MAX_VIDEO_UPLOAD_BYTES - 2 * 1024 * 1024) {
       const retryPlan = computeCompressionPlan(
         {
           name: file.name,
@@ -266,13 +358,13 @@ export async function prepareAndUploadVideo(
           width: inspected.width,
           height: inspected.height,
         },
-        RETRY_COMPRESSED_BYTES
+        420 * 1024 * 1024
       );
       if (retryPlan.action === 'compress') {
         onStage?.({
           stage: 'compressing',
           percent: 5,
-          detail: `Fine-tuning size (${formatMegabytes(fileToUpload.size)} → ≤ 35 MB)...`,
+          detail: `Fine-tuning size (${formatMegabytes(fileToUpload.size)} → ≤ 420 MB)...`,
         });
         fileToUpload = await compressVideoInBrowser(file, {
           plan: retryPlan,
@@ -290,7 +382,7 @@ export async function prepareAndUploadVideo(
 
     if (fileToUpload.size > MAX_VIDEO_UPLOAD_BYTES) {
       throw new Error(
-        `Even after compression, this video is ${formatMegabytes(fileToUpload.size)} (over 50 MB). Please upload it to YouTube and paste the link below.`
+        `Even after optimization, this video is ${formatMegabytes(fileToUpload.size)} (over 500 MB). Please upload it to YouTube and paste the link below.`
       );
     }
   }
@@ -298,7 +390,10 @@ export async function prepareAndUploadVideo(
   onStage?.({
     stage: 'uploading',
     percent: 2,
-    detail: `Uploading ${formatMegabytes(fileToUpload.size)}...`,
+    detail:
+      fileToUpload.size > TUS_UPLOAD_THRESHOLD_BYTES
+        ? `Uploading ${formatMegabytes(fileToUpload.size)} in 6 MB chunks...`
+        : `Uploading ${formatMegabytes(fileToUpload.size)}...`,
   });
 
   const publicUrl = await uploadVideoAsset(
@@ -308,7 +403,10 @@ export async function prepareAndUploadVideo(
       onStage?.({
         stage: 'uploading',
         percent: pct,
-        detail: `Uploading ${formatMegabytes(fileToUpload.size)} (${pct}%)`,
+        detail:
+          fileToUpload.size > TUS_UPLOAD_THRESHOLD_BYTES
+            ? `Uploading ${formatMegabytes(fileToUpload.size)} (${pct}% · chunked)`
+            : `Uploading ${formatMegabytes(fileToUpload.size)} (${pct}%)`,
       });
     },
     signal

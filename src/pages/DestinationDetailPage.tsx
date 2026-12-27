@@ -11,6 +11,7 @@ import {
   Map as MapIcon,
   MapPin,
   Navigation,
+  Play,
   Quote,
   Share2,
 } from 'lucide-react';
@@ -19,8 +20,13 @@ import { useLanguage } from '@/context/LanguageContext';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { AngatMap } from '@/components/AngatMap';
 import { DestinationCard } from '@/components/DestinationCard';
+import type { DestinationMedia, FeaturedVideo } from '@/types/tourism';
 
-export function DestinationDetailPage() {
+export function DestinationDetailPage({
+  onPlayVideo,
+}: {
+  onPlayVideo?: (video: FeaturedVideo) => void;
+}) {
   const { slug } = useParams<{ slug: string }>();
   const { t, localize } = useLanguage();
   const { categories, publishedDestinations, getCategoryBySlug, getDestinationBySlug } = useCms();
@@ -42,6 +48,24 @@ export function DestinationDetailPage() {
   );
   const related = [...sameCategory, ...others].slice(0, 3);
   const categoryMap = new Map(categories.map((c) => [c.slug, c]));
+
+  // Always include the hero image once at the front, followed by all uploaded gallery photos
+  const rawGallery = destination.gallery ?? [];
+  const heroAlreadyInGallery = rawGallery.some(
+    (g) => g.url.trim().toLowerCase() === destination.heroImage.trim().toLowerCase()
+  );
+  const galleryItems: DestinationMedia[] = heroAlreadyInGallery
+    ? rawGallery
+    : [
+        {
+          id: `${destination.id}-hero`,
+          url: destination.heroImage,
+          caption: destination.tagline,
+          alt: destination.name,
+          isPrimary: true,
+        },
+        ...rawGallery,
+      ];
 
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     destination.googleMapsQuery
@@ -102,7 +126,7 @@ export function DestinationDetailPage() {
         >
           <Expand className="w-3.5 h-3.5 text-[#FCE08B]" />
           <span>
-            {t.destination.galleryLabel} ({destination.gallery.length})
+            {t.destination.galleryLabel} ({galleryItems.length})
           </span>
         </button>
 
@@ -225,6 +249,101 @@ export function DestinationDetailPage() {
               </ul>
             </div>
 
+            {/* Visible Photo Gallery Grid (all uploaded photos) */}
+            {galleryItems.length > 1 && (
+              <div className="space-y-4 pt-1">
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#081840]">
+                      {t.destination.galleryLabel} ({galleryItems.length})
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#5A667D] mt-1">
+                      Tap any photo to open full-screen view and swipe through all images.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+                  {galleryItems.map((media, idx) => (
+                    <button
+                      key={media.id}
+                      type="button"
+                      onClick={() => openPhoto(idx)}
+                      className="group relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-[#081840] border border-[#E5DFD3] shadow-xs hover:shadow-lg transition-all text-left cursor-pointer"
+                    >
+                      <img
+                        src={media.url}
+                        alt={localize(media.alt) || localize(destination.name)}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-106"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-transparent to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
+                      <span className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/55 backdrop-blur-sm border border-white/25 flex items-center justify-center">
+                        <Expand className="w-3.5 h-3.5 text-[#FCE08B]" />
+                      </span>
+                      {localize(media.caption) && (
+                        <span className="absolute bottom-2 left-2.5 right-2.5 text-[11px] font-medium text-white line-clamp-1">
+                          {localize(media.caption)}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Attached Destination Videos */}
+            {destination.videos && destination.videos.length > 0 && (
+              <div className="space-y-4 pt-1">
+                <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#081840]">
+                  Videos from this Destination
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {destination.videos.map((vid) => (
+                    <button
+                      key={vid.id}
+                      type="button"
+                      onClick={() =>
+                        onPlayVideo?.({
+                          id: `dest-vid-${destination.id}-${vid.id}`,
+                          slug: `${destination.slug}-${vid.id}`,
+                          title: vid.title,
+                          description: vid.description || destination.tagline,
+                          categoryLabel: { en: 'Destination Video', fil: 'Video ng Pook' },
+                          durationLabel: vid.durationLabel || '00:30',
+                          thumbnailUrl: vid.thumbnailUrl || destination.heroImage,
+                          sourceType: vid.sourceType,
+                          sourceUrl: vid.sourceUrl,
+                          startSeconds: vid.startSeconds ?? 0,
+                          status: 'published',
+                        })
+                      }
+                      className="group relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-navy-950 border border-[#E5DFD3] shadow-sm text-left cursor-pointer"
+                    >
+                      <img
+                        src={vid.thumbnailUrl || destination.heroImage}
+                        alt={localize(vid.title)}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-navy-950/90 via-navy-950/25 to-transparent" />
+                      <span className="absolute inset-0 m-auto w-12 h-12 rounded-full bg-gold-400 text-navy-950 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                        <Play className="w-5 h-5 fill-current ml-0.5" />
+                      </span>
+                      <div className="absolute bottom-3 left-3 right-3 text-white">
+                        <p className="font-editorial text-sm sm:text-base font-semibold leading-snug line-clamp-1">
+                          {localize(vid.title)}
+                        </p>
+                        <p className="text-[11px] text-gold-300 font-semibold mt-0.5">
+                          {vid.durationLabel || vid.sourceType.toUpperCase()}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Featured Venue Spotlights (Dining & Resorts Collections) */}
             {destination.spotlights && destination.spotlights.length > 0 && (
               <div className="space-y-4 pt-1">
@@ -241,7 +360,7 @@ export function DestinationDetailPage() {
                   {destination.spotlights.map((spot) => {
                     const galleryIdx = Math.max(
                       0,
-                      destination.gallery.findIndex((g) => g.url === spot.imageUrl)
+                      galleryItems.findIndex((g) => g.url === spot.imageUrl)
                     );
                     const spotMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
                       spot.googleMapsQuery
@@ -425,7 +544,7 @@ export function DestinationDetailPage() {
       </div>
 
       <PhotoLightbox
-        items={destination.gallery}
+        items={galleryItems}
         initialIndex={lightboxIdx}
         isOpen={lightboxOpen}
         onClose={() => setLightboxOpen(false)}

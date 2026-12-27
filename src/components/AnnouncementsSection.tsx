@@ -10,9 +10,10 @@ import {
   ExternalLink,
   Megaphone,
   Pin,
+  Play,
   Share2,
 } from 'lucide-react';
-import type { Announcement, DestinationMedia } from '@/types/tourism';
+import type { Announcement, DestinationMedia, FeaturedVideo } from '@/types/tourism';
 import { useLanguage } from '@/context/LanguageContext';
 import { useCms } from '@/context/CmsContext';
 import { useLightbox } from '@/context/LightboxContext';
@@ -23,6 +24,7 @@ import {
 
 interface AnnouncementsSectionProps {
   announcements: Announcement[];
+  onPlayVideo?: (video: FeaturedVideo) => void;
 }
 
 function FacebookIcon({ className = 'w-4 h-4' }: { className?: string }) {
@@ -33,7 +35,7 @@ function FacebookIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-export function AnnouncementsSection({ announcements }: AnnouncementsSectionProps) {
+export function AnnouncementsSection({ announcements, onPlayVideo }: AnnouncementsSectionProps) {
   const { t, localize } = useLanguage();
   const { state } = useCms();
   const { openLightbox } = useLightbox();
@@ -127,8 +129,21 @@ export function AnnouncementsSection({ announcements }: AnnouncementsSectionProp
                       <button
                         type="button"
                         onClick={() => {
-                          const pos = photoAnnouncements.findIndex((p) => p.id === item.id);
-                          openLightbox(announcementMedia, Math.max(0, pos));
+                          if (item.gallery && item.gallery.length > 0) {
+                            const fullGallery: DestinationMedia[] = [
+                              {
+                                id: `${item.id}-cover`,
+                                url: item.imageUrl!,
+                                caption: item.title,
+                                alt: item.title,
+                              },
+                              ...item.gallery,
+                            ];
+                            openLightbox(fullGallery, 0);
+                          } else {
+                            const pos = photoAnnouncements.findIndex((p) => p.id === item.id);
+                            openLightbox(announcementMedia, Math.max(0, pos));
+                          }
                         }}
                         aria-label={`View ${localize(item.title)} image full-screen`}
                         className="relative aspect-[16/10] w-full overflow-hidden bg-navy-950 block cursor-pointer group/img"
@@ -156,8 +171,11 @@ export function AnnouncementsSection({ announcements }: AnnouncementsSectionProp
                           ) : null}
                           <span>{item.pinned ? t.sections.pinnedLabel : localize(item.tag)}</span>
                         </span>
-                        <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-black/50 backdrop-blur-sm border border-white/25 flex items-center justify-center">
+                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/55 backdrop-blur-sm border border-white/25 text-[10px] font-bold text-white">
                           <Expand className="w-3 h-3 text-gold-300" />
+                          {item.gallery && item.gallery.length > 0 && (
+                            <span>+{item.gallery.length}</span>
+                          )}
                         </span>
                       </button>
                     )}
@@ -195,36 +213,66 @@ export function AnnouncementsSection({ announcements }: AnnouncementsSectionProp
                         {localize(item.body)}
                       </p>
 
-                      {item.ctaUrl && item.ctaLabel && (
-                        <div className="mt-5 pt-4 border-t border-current/10">
-                          {item.ctaUrl.startsWith('http') ? (
-                            <a
-                              href={item.ctaUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
-                                item.pinned
-                                  ? 'text-gold-400 hover:text-gold-300'
-                                  : isFb
-                                  ? 'text-[#1877F2] hover:underline'
-                                  : 'text-navy-900 hover:text-azure-600'
-                              }`}
-                            >
-                              <span>{localize(item.ctaLabel)}</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
+                      {((item.ctaUrl && item.ctaLabel) || (item.videos && item.videos.length > 0)) && (
+                        <div className="mt-5 pt-4 border-t border-current/10 flex flex-wrap items-center justify-between gap-2">
+                          {item.ctaUrl && item.ctaLabel ? (
+                            item.ctaUrl.startsWith('http') ? (
+                              <a
+                                href={item.ctaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
+                                  item.pinned
+                                    ? 'text-gold-400 hover:text-gold-300'
+                                    : isFb
+                                    ? 'text-[#1877F2] hover:underline'
+                                    : 'text-navy-900 hover:text-azure-600'
+                                }`}
+                              >
+                                <span>{localize(item.ctaLabel)}</span>
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            ) : (
+                              <Link
+                                to={item.ctaUrl}
+                                className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
+                                  item.pinned
+                                    ? 'text-gold-400 hover:text-gold-300'
+                                    : 'text-navy-900 hover:text-azure-600'
+                                }`}
+                              >
+                                <span>{localize(item.ctaLabel)}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
+                            )
                           ) : (
-                            <Link
-                              to={item.ctaUrl}
-                              className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
-                                item.pinned
-                                  ? 'text-gold-400 hover:text-gold-300'
-                                  : 'text-navy-900 hover:text-azure-600'
-                              }`}
+                            <span />
+                          )}
+
+                          {item.videos && item.videos.length > 0 && onPlayVideo && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const first = item.videos![0];
+                                onPlayVideo({
+                                  id: `ann-vid-${item.id}-${first.id}`,
+                                  slug: `${item.slug}-${first.id}`,
+                                  title: first.title,
+                                  description: first.description || item.body,
+                                  categoryLabel: { en: 'Event & Advisory', fil: 'Kaganapan at Abiso' },
+                                  durationLabel: first.durationLabel || '00:30',
+                                  thumbnailUrl: first.thumbnailUrl || item.imageUrl || '/images/media/cinema-festival-dance.jpg',
+                                  sourceType: first.sourceType,
+                                  sourceUrl: first.sourceUrl,
+                                  startSeconds: first.startSeconds ?? 0,
+                                  status: 'published',
+                                });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold-400 text-navy-950 text-[11px] font-bold hover:bg-gold-300 cursor-pointer"
                             >
-                              <span>{localize(item.ctaLabel)}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </Link>
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Watch Video{item.videos.length > 1 ? ` (${item.videos.length})` : ''}</span>
+                            </button>
                           )}
                         </div>
                       )}
