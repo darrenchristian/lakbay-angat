@@ -80,13 +80,15 @@ export function FloatingLeadershipCutout() {
     ? 'bottom-[calc(64px+env(safe-area-inset-bottom))] md:bottom-0'
     : 'bottom-[calc(52px+env(safe-area-inset-bottom))] md:bottom-0';
 
-  const renderStandee = (entry: PositionedFloatingCutout) => {
+  const firstMobileIdx = pyramid.findIndex((p) => p.mobileVisible);
+
+  const renderStandee = (entry: PositionedFloatingCutout, idx: number) => {
     const { official, baseZIndex, isCenter, row, mobileVisible } = entry;
     const isHovered = hoveredId === official.id;
     const someoneElseHovered = hoveredId !== null && !isHovered;
 
-    // Explicit aspect-locked standee boxes prevent iOS WebKit flex-col/w-auto intrinsic-width bugs
-    // that previously caused an outer-left silhouette to split away from the cluster.
+    // Explicit aspect-locked standee boxes + zero parent filter/opacity (avoids iOS WebKit
+    // nested filter+opacity GPU layer offset bug that shifted back-row silhouettes left).
     const boxClass =
       row === 'back'
         ? 'w-[25px] h-[44px] sm:w-[50px] sm:h-[96px]'
@@ -95,6 +97,13 @@ export function FloatingLeadershipCutout() {
         : entry.tier === 'tourism-officer'
         ? 'w-[31px] h-[54px] sm:w-[62px] sm:h-[116px]'
         : 'w-[29px] h-[50px] sm:w-[58px] sm:h-[110px]';
+
+    const overlapClass =
+      idx === 0
+        ? 'ml-0'
+        : idx === firstMobileIdx
+        ? 'ml-0 md:-ml-6'
+        : '-ml-3 sm:-ml-6';
 
     return (
       <button
@@ -108,13 +117,11 @@ export function FloatingLeadershipCutout() {
         style={{ zIndex: isHovered ? 50 : baseZIndex }}
         className={`${
           mobileVisible ? 'block' : 'hidden md:block'
-        } relative shrink-0 -ml-3 sm:-ml-6 first:ml-0 cursor-pointer focus:outline-none transition-all duration-200 origin-bottom ${boxClass} ${
+        } relative shrink-0 p-0 border-0 appearance-none ${overlapClass} cursor-pointer focus:outline-none transition-transform duration-200 origin-bottom ${boxClass} ${
           isHovered
             ? 'scale-110 -translate-y-1.5'
             : someoneElseHovered
-            ? 'opacity-70 scale-95'
-            : row === 'back'
-            ? 'opacity-92 brightness-[0.95]'
+            ? 'opacity-75 scale-95'
             : ''
         }`}
       >
@@ -151,7 +158,7 @@ export function FloatingLeadershipCutout() {
           transition={{ duration: 0.25, ease: 'easeOut' }}
           aria-label={t.floatingLeaders.ariaLabel}
           onMouseLeave={() => setHoveredId(null)}
-          className={`group/widget fixed right-2.5 sm:right-6 ${bottomClass} z-30 flex items-end select-none opacity-92 sm:opacity-100`}
+          className={`group/widget fixed right-2.5 sm:right-6 ${bottomClass} z-30 flex items-end select-none`}
         >
           <button
             type="button"
