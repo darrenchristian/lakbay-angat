@@ -65,6 +65,7 @@ export function CoreFeaturedMediaManager() {
   const [editImage, setEditImage] = useState<FeaturedImage | null>(null);
   const [videoPipeline, setVideoPipeline] = useState<VideoPipelineStage | null>(null);
   const [videoQuality, setVideoQuality] = useState<VideoQualityPreset>('hd');
+  const [videoError, setVideoError] = useState<string | null>(null);
   const videoAbortRef = useRef<AbortController | null>(null);
   const [ytNote, setYtNote] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -87,6 +88,7 @@ export function CoreFeaturedMediaManager() {
     const controller = new AbortController();
     videoAbortRef.current = controller;
     setYtNote(null);
+    setVideoError(null);
     setFeedback(null);
 
     try {
@@ -129,11 +131,14 @@ export function CoreFeaturedMediaManager() {
           : `Video uploaded (${formatMegabytes(result.finalBytes)})! Click Publish Live or Save as Draft.`
       );
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        notify('Video compression / upload canceled.', 'error');
-      } else {
-        notify(err instanceof Error ? err.message : 'Video upload failed.', 'error');
-      }
+      const msg =
+        err instanceof DOMException && err.name === 'AbortError'
+          ? 'Video compression / upload canceled.'
+          : err instanceof Error
+          ? err.message
+          : 'Video upload failed.';
+      setVideoError(msg);
+      notify(msg, 'error');
     } finally {
       if (videoAbortRef.current === controller) {
         videoAbortRef.current = null;
@@ -580,6 +585,23 @@ export function CoreFeaturedMediaManager() {
               </div>
               {videoPipeline && (
                 <VideoUploadProgressBar status={videoPipeline} onCancel={handleCancelVideoUpload} />
+              )}
+
+              {videoError && (
+                <div
+                  role="alert"
+                  className="flex items-start justify-between gap-3 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-900"
+                >
+                  <span className="leading-relaxed break-words">{videoError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setVideoError(null)}
+                    aria-label="Dismiss video error"
+                    className="p-0.5 rounded hover:bg-red-100 text-red-700 shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">

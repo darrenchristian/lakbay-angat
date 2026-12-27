@@ -107,6 +107,12 @@ services:
         paths:
           - /storage/v1/
     plugins:
+      - name: request-transformer
+        config:
+          add:
+            headers:
+              - "X-Forwarded-Proto:https"
+              - "X-Forwarded-Prefix:/storage/v1"
       - name: cors
         config:
           origins:

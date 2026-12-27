@@ -28,6 +28,7 @@ import {
 } from '@/services/cmsStorage';
 import {
   MAX_VIDEO_UPLOAD_BYTES,
+  normalizeTusUploadUrl,
   normalizeYouTubeUrl,
   validateVideoFile,
 } from '@/services/videoUploadService';
@@ -480,5 +481,32 @@ describe('Lakbay Angat V9 — RBAC, 16 Barangays, Unified Featuring, Analytics &
     expect(resolveFeatureToggleStatus('draft', true, true)).toBe('published');
     expect(resolveFeatureToggleStatus('draft', true, false)).toBe('draft');
     expect(resolveFeatureToggleStatus('published', false, true)).toBe('published');
+  });
+
+  it('V24: normalizes proxy-returned TUS Location URLs to HTTPS /storage/v1/upload/resumable', () => {
+    const prodEndpoint = 'https://lakbay-api.angat.site/storage/v1/upload/resumable';
+    expect(
+      normalizeTusUploadUrl(
+        'http://lakbay-api.angat.site:8000/upload/resumable/abc123',
+        prodEndpoint
+      )
+    ).toBe('https://lakbay-api.angat.site/storage/v1/upload/resumable/abc123');
+    expect(normalizeTusUploadUrl('/upload/resumable/xyz789', prodEndpoint)).toBe(
+      'https://lakbay-api.angat.site/storage/v1/upload/resumable/xyz789'
+    );
+    expect(
+      normalizeTusUploadUrl(
+        'https://lakbay-api.angat.site/storage/v1/upload/resumable/ok1',
+        prodEndpoint
+      )
+    ).toBe('https://lakbay-api.angat.site/storage/v1/upload/resumable/ok1');
+
+    const localEndpoint = 'http://127.0.0.1:54321/storage/v1/upload/resumable';
+    expect(
+      normalizeTusUploadUrl(
+        'http://127.0.0.1:54321/storage/v1/upload/resumable/local1',
+        localEndpoint
+      )
+    ).toBe('http://127.0.0.1:54321/storage/v1/upload/resumable/local1');
   });
 });

@@ -12,6 +12,28 @@ export const MAX_VIDEO_UPLOAD_BYTES = MAX_STORAGE_VIDEO_BYTES; // 500 MiB self-h
 export const TUS_UPLOAD_THRESHOLD_BYTES = 40 * 1024 * 1024; // 40 MiB -> switch to 6 MiB TUS chunks
 export const TUS_CHUNK_SIZE_BYTES = 6 * 1024 * 1024; // 6 MiB (Cloudflare Free Tunnel safe)
 
+/**
+ * Rewrite broken proxy-returned TUS upload URLs (e.g. Kong stripping `/storage/v1`
+ * or returning `http://lakbay-api.angat.site:8000/upload/resumable/<id>`) so every
+ * chunk request strictly matches the configured Supabase endpoint origin & prefix.
+ */
+export function normalizeTusUploadUrl(rawUrl: string, endpoint: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return trimmed;
+  try {
+    const ep = new URL(endpoint);
+    const parsed = new URL(trimmed, ep.origin);
+    const normalizedPath = parsed.pathname.startsWith('/storage/v1/upload/resumable')
+      ? parsed.pathname
+      : parsed.pathname.startsWith('/upload/resumable')
+      ? `/storage/v1${parsed.pathname}`
+      : parsed.pathname;
+    return `${ep.origin}${normalizedPath}${parsed.search}`;
+  } catch {
+    return trimmed;
+  }
+}
+
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v', 'mkv']);
 
 export interface YouTubeNormalized {
@@ -118,10 +140,36 @@ async function uploadVideoViaTus(params: {
   }
 
   const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/storage/v1/upload/resumable`;
+  const baseStack = tus.defaultOptions.httpStack;
+
+  // Wrap HttpStack so proxy-returned `Location` headers (e.g. http://host:8000/upload/resumable/...)
+  // always resolve back to the HTTPS `/storage/v1/upload/resumable/...` endpoint.
+  const normalizedHttpStack = {
+    getName: () => baseStack.getName(),
+    createRequest(method: string, url: string) {
+      const safeUrl = normalizeTusUploadUrl(url, endpoint);
+      const req = baseStack.createRequest(method, safeUrl);
+      const origSend = req.send.bind(req);
+      req.send = async (body?: unknown) => {
+        const res = await origSend(body);
+        const origGetHeader = res.getHeader.bind(res);
+        res.getHeader = (header: string) => {
+          const val = origGetHeader(header);
+          if (val && header.toLowerCase() === 'location') {
+            return normalizeTusUploadUrl(val, endpoint);
+          }
+          return val;
+        };
+        return res;
+      };
+      return req;
+    },
+  };
 
   await new Promise<void>((resolve, reject) => {
     const upload = new tus.Upload(file, {
       endpoint,
+      httpStack: normalizedHttpStack,
       retryDelays: [0, 1500, 3000, 5000],
       chunkSize: TUS_CHUNK_SIZE_BYTES,
       removeFingerprintOnSuccess: true,

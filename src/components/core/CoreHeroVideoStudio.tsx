@@ -68,6 +68,7 @@ export function CoreHeroVideoStudio() {
   );
   const [videoPipeline, setVideoPipeline] = useState<VideoPipelineStage | null>(null);
   const [videoQuality, setVideoQuality] = useState<VideoQualityPreset>('hd');
+  const [videoError, setVideoError] = useState<string | null>(null);
   const videoAbortRef = useRef<AbortController | null>(null);
   const [uploadingSlides, setUploadingSlides] = useState(false);
   const [capturingPoster, setCapturingPoster] = useState(false);
@@ -188,6 +189,7 @@ export function CoreHeroVideoStudio() {
     videoAbortRef.current?.abort();
     const controller = new AbortController();
     videoAbortRef.current = controller;
+    setVideoError(null);
     setFeedback(null);
 
     try {
@@ -228,11 +230,14 @@ export function CoreHeroVideoStudio() {
           : `Video uploaded (${formatMegabytes(result.finalBytes)})! Click "Save Hero Media Settings" to publish.`
       );
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        notify('Video compression / upload canceled.', 'error');
-      } else {
-        notify(err instanceof Error ? err.message : 'Video upload failed.', 'error');
-      }
+      const msg =
+        err instanceof DOMException && err.name === 'AbortError'
+          ? 'Video compression / upload canceled.'
+          : err instanceof Error
+          ? err.message
+          : 'Video upload failed.';
+      setVideoError(msg);
+      notify(msg, 'error');
     } finally {
       if (videoAbortRef.current === controller) {
         videoAbortRef.current = null;
@@ -563,6 +568,22 @@ export function CoreHeroVideoStudio() {
                 status={videoPipeline}
                 onCancel={handleCancelHeroVideoUpload}
               />
+            )}
+
+            {videoError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-3 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-900"
+              >
+                <span className="leading-relaxed break-words">{videoError}</span>
+                <button
+                  type="button"
+                  onClick={() => setVideoError(null)}
+                  className="text-red-700 hover:underline font-bold shrink-0 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
