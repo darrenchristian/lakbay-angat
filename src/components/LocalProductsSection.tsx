@@ -1,0 +1,135 @@
+import { motion, useReducedMotion } from 'framer-motion';
+import { Expand, ExternalLink, MapPin, ShoppingBag, Star, Store } from 'lucide-react';
+import type { DestinationMedia, LocalProduct } from '@/types/tourism';
+import { useLanguage } from '@/context/LanguageContext';
+import { useLightbox } from '@/context/LightboxContext';
+
+interface LocalProductsSectionProps {
+  products: LocalProduct[];
+}
+
+export function LocalProductsSection({ products }: LocalProductsSectionProps) {
+  const { t, localize } = useLanguage();
+  const { openLightbox } = useLightbox();
+  const prefersReducedMotion = useReducedMotion();
+
+  if (!products.length) return null;
+
+  const productMedia: DestinationMedia[] = products.map((p) => ({
+    id: p.id,
+    url: p.imageUrl,
+    caption: {
+      en: `${p.name.en} · ${p.priceRange} — ${p.sellerName} (${p.barangay})`,
+      fil: `${p.name.fil} · ${p.priceRange} — ${p.sellerName} (${p.barangay})`,
+    },
+    alt: p.name,
+  }));
+
+  return (
+    <section id="local-products" className="py-12 sm:py-22 bg-[#F3EFE6] border-y border-[#E5DFD3] scroll-mt-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6 sm:mb-10">
+          <div className="max-w-3xl">
+            <div className="flex items-center gap-2.5 mb-2">
+              <ShoppingBag className="w-4 h-4 text-[#B88424]" />
+              <span className="text-xs font-bold uppercase tracking-[0.22em] text-[#B88424]">
+                {t.sections.productsEyebrow}
+              </span>
+            </div>
+            <h2 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-semibold text-navy-900">
+              {t.sections.productsTitle}
+            </h2>
+            <p className="mt-2.5 text-sm sm:text-base text-ink-500 leading-relaxed">
+              {t.sections.productsDesc}
+            </p>
+          </div>
+          {products.length > 1 && (
+            <span className="lg:hidden text-[11px] font-medium text-ink-500 self-end shrink-0">
+              {t.hero.swipeHint} →
+            </span>
+          )}
+        </div>
+
+        <div className="flex lg:grid lg:grid-cols-4 gap-4 sm:gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar -mx-4 px-4 lg:mx-0 lg:px-0 pb-2 lg:pb-0">
+          {products.map((prod, idx) => {
+            const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+              `${prod.sellerName} ${prod.barangay} Angat Bulacan`
+            )}`;
+
+            return (
+              <motion.article
+                key={prod.id}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.35, delay: Math.min(idx * 0.05, 0.2) }}
+                className="group snap-start shrink-0 w-[72vw] max-w-[260px] lg:w-auto lg:max-w-none flex flex-col bg-[var(--theme-card-bg)] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E5DFD3] shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
+              >
+                <button
+                  type="button"
+                  onClick={() => openLightbox(productMedia, idx)}
+                  aria-label={`View ${localize(prod.name)} photo full-screen`}
+                  className="relative aspect-[16/10] sm:aspect-[4/3] w-full overflow-hidden bg-navy-900 block cursor-pointer"
+                >
+                  <img
+                    src={prod.imageUrl}
+                    alt={localize(prod.name)}
+                    loading="lazy"
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-106"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-navy-950/70 via-transparent to-transparent" />
+                  <span className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-navy-900/85 backdrop-blur-sm text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-gold-300">
+                    {localize(prod.categoryLabel)}
+                  </span>
+                  {prod.featured && (
+                    <span className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold-400 text-navy-950 text-[9.5px] sm:text-[10px] font-bold uppercase shadow-xs">
+                      <Star className="w-2.5 h-2.5 fill-current" />
+                      <span>Featured</span>
+                    </span>
+                  )}
+                  <span className="absolute bottom-2 left-2.5 sm:bottom-2.5 sm:left-3 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/50 backdrop-blur-sm border border-white/25 flex items-center justify-center">
+                    <Expand className="w-3 h-3 text-gold-300" />
+                  </span>
+                  <span className="absolute bottom-2 right-2.5 sm:bottom-2.5 sm:right-3 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-gold-400 text-navy-950 text-[10.5px] sm:text-xs font-extrabold shadow-sm">
+                    {prod.priceRange}
+                  </span>
+                </button>
+
+                <div className="p-3.5 sm:p-5 flex-1 flex flex-col">
+                  <h3 className="font-editorial text-base sm:text-lg font-semibold text-navy-900 leading-snug">
+                    {localize(prod.name)}
+                  </h3>
+                  <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-[#2D3B55] leading-relaxed line-clamp-2 sm:line-clamp-none flex-1">
+                    {localize(prod.description)}
+                  </p>
+
+                  <div className="mt-4 pt-3.5 border-t border-[#F3EFE6] space-y-1.5 text-xs text-ink-500">
+                    <div className="flex items-center gap-1.5 font-semibold text-navy-900">
+                      <Store className="w-3.5 h-3.5 text-[#B88424] shrink-0" />
+                      <span className="truncate">{prod.sellerName}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{prod.barangay}</span>
+                      </span>
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-bold text-azure-600 hover:underline shrink-0"
+                      >
+                        <span>Maps</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </motion.article>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}

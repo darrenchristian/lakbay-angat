@@ -1,0 +1,218 @@
+@import "tailwindcss";
+
+:root {
+  --theme-navy-dark: #040D24;
+  --theme-navy-primary: #081840;
+  --theme-accent-blue: #1D56B8;
+  --theme-accent-gold: #F5C431;
+  --theme-accent-gold-light: #FCE08B;
+  --theme-surface-bg: #FBF9F5;
+  --theme-card-bg: #FFFFFF;
+  --theme-text-primary: #0D1627;
+  --theme-text-muted: #5A667D;
+}
+
+@theme {
+  --font-display: "Fraunces", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  --color-navy-950: var(--theme-navy-dark);
+  --color-navy-900: var(--theme-navy-primary);
+  --color-navy-800: #0F296B;
+  --color-navy-700: #18429E;
+  --color-azure-600: var(--theme-accent-blue);
+  --color-azure-500: #2E6FDB;
+  --color-cyan-400: #56CCF2;
+  --color-gold-600: #B88424;
+  --color-gold-500: #E5AC2E;
+  --color-gold-400: var(--theme-accent-gold);
+  --color-gold-300: var(--theme-accent-gold-light);
+  --color-ivory-50: var(--theme-surface-bg);
+  --color-ivory-100: #F3EFE6;
+  --color-ivory-200: #E5DFD3;
+  --color-ink-900: var(--theme-text-primary);
+  --color-ink-700: #2D3B55;
+  --color-ink-500: var(--theme-text-muted);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: var(--theme-surface-bg);
+    color: var(--theme-text-primary);
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--theme-accent-gold);
+    outline-offset: 2px;
+  }
+}
+
+.gold-rule {
+  background: linear-gradient(
+    90deg,
+    rgba(229, 172, 46, 0) 0%,
+    var(--theme-accent-gold) 50%,
+    rgba(229, 172, 46, 0) 100%
+  );
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.cinema-velvet-bg {
+  background:
+    radial-gradient(75% 55% at 20% 10%, color-mix(in srgb, var(--theme-accent-blue) 36%, transparent) 0%, transparent 68%),
+    radial-gradient(55% 45% at 85% 85%, color-mix(in srgb, var(--theme-accent-gold) 18%, transparent) 0%, transparent 65%),
+    linear-gradient(180deg, var(--theme-navy-dark) 0%, var(--theme-navy-primary) 52%, var(--theme-navy-dark) 100%);
+}
+
+/* Pure-White Cardboard Cutout Standee Shadow (pops cleanly on navy & ivory) */
+.cardboard-cutout-img {
+  filter: drop-shadow(0 16px 26px rgba(4, 13, 36, 0.72));
+}
+
+/* Editorial Subtle Architectural Dot/Grid Texture */
+.editorial-grid-bg {
+  background-color: var(--theme-surface-bg);
+  background-image: radial-gradient(rgba(8, 24, 64, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Custom Editorial Leaflet Styling */
+.leaflet-container {
+  font-family: var(--font-sans) !important;
+  z-index: 10;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 18px !important;
+  padding: 0 !important;
+  overflow: hidden;
+  box-shadow: 0 24px 48px -12px rgba(4, 13, 36, 0.32) !important;
+  border: 1px solid rgba(229, 223, 211, 0.95);
+}
+
+.leaflet-popup-content {
+  margin: 0 !important;
+  width: 276px !important;
+}
+
+.leaflet-popup-tip {
+  background: var(--theme-card-bg) !important;
+}
+
+.angat-map-pin {
+  background: transparent;
+  border: none;
+}
+
+/* Dynamic Theme Helpers bound to /core Color Customizer */
+.theme-surface {
+  background-color: var(--theme-surface-bg);
+  color: var(--theme-text-primary);
+}
+
+.theme-card {
+  background-color: var(--theme-card-bg);
+  color: var(--theme-text-primary);
+}
+
+.theme-navy-dark {
+  background-color: var(--theme-navy-dark);
+}
+
+.theme-navy-primary {
+  background-color: var(--theme-navy-primary);
+}
+
+.theme-btn-gold {
+  background-color: var(--theme-accent-gold);
+  color: var(--theme-navy-dark);
+}
+
+.theme-btn-gold:hover {
+  background-color: var(--theme-accent-gold-light);
+}
+
+.theme-heading {
+  color: var(--theme-navy-primary);
+}
+
+/* Optional Scrolling Ambient Background Video — Frosted Glass Mode (Homepage only) */
+.ambient-scroll-mode > section:not(.hero-ambient-transparent) {
+  position: relative;
+  z-index: 10;
+}
+
+.ambient-scroll-mode > section,
+.ambient-scroll-mode .ambient-frost-light {
+  background-color: color-mix(in srgb, var(--theme-surface-bg) var(--ambient-frost-pct, 74%), transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ambient-scroll-mode section.bg-ivory-50,
+.ambient-scroll-mode section.editorial-grid-bg {
+  background-color: color-mix(in srgb, var(--theme-surface-bg) var(--ambient-frost-pct, 74%), transparent);
+  background-image: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ambient-scroll-mode section[class*="bg-[#F3EFE6]"] {
+  background-color: color-mix(in srgb, #F3EFE6 var(--ambient-frost-pct, 74%), transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.ambient-scroll-mode section[class*="bg-[var(--theme-card-bg)]"] {
+  background-color: color-mix(in srgb, var(--theme-card-bg) var(--ambient-frost-pct, 74%), transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.ambient-scroll-mode section.cinema-velvet-bg,
+.ambient-scroll-mode section[class*="bg-[var(--theme-navy-dark)]"] {
+  background: color-mix(
+    in srgb,
+    var(--theme-navy-dark) clamp(70%, calc(var(--ambient-frost-pct, 74%) + 6%), 90%),
+    transparent
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.ambient-scroll-mode .ambient-frost-dark {
+  background-color: color-mix(
+    in srgb,
+    var(--theme-navy-dark) clamp(68%, calc(var(--ambient-frost-pct, 74%) + 4%), 88%),
+    transparent
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Keep individual Hero transparent so the live video shines full-strength above the fold */
+.ambient-scroll-mode > section.hero-ambient-transparent {
+  background-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Keep cards slightly crisper than section bands for strong WCAG text legibility */
+.ambient-scroll-mode article {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}

@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Raw master video (758 MB) kept locally; web-optimized derivatives live in public/video/
+assets/video/*.mp4
+.tmp_canva_export/
+supabase/.temp/
+deploy/snapshot/
+*.tsbuildinfo

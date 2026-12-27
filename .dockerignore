@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-ssr
+assets/video
+.tmp_canva_export
+.git
+.env
+.env.*
+deploy/snapshot
+supabase/.temp
+*.log

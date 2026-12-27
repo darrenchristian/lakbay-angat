@@ -1,0 +1,312 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ANGAT_BARANGAYS, isOfficialAngatBarangay } from '@/data/barangays';
+import { siteConfig } from '@/config/siteConfig';
+import {
+  DEFAULT_STAFF_ROLES,
+  THEME_PRESETS,
+  createDefaultCmsState,
+  defaultSiteSettings,
+} from '@/data/defaultSiteSettings';
+import { aggregateVisitorAnalytics } from '@/services/analyticsService';
+import {
+  buildCmsStateFromSupabaseResults,
+  buildUnifiedFeaturedBanners,
+  canRoleEditGlobalSite,
+  canRolePublish,
+  clampHeroVideoTrim,
+  normalizeNavbarLogoSettings,
+  resolveSaveStatusForRole,
+  roleHasPermission,
+} from '@/services/cmsStorage';
+import {
+  MAX_VIDEO_UPLOAD_BYTES,
+  normalizeYouTubeUrl,
+  validateVideoFile,
+} from '@/services/videoUploadService';
+import {
+  OFFICIAL_FB_PAGE_URL,
+  buildFacebookPageEmbedUrl,
+  extractHeadlineFromCaption,
+  isValidFacebookPostUrl,
+} from '@/services/facebookSyncService';
+
+const publicDir = path.resolve(__dirname, '../../../public');
+const srcDir = path.resolve(__dirname, '../../');
+
+describe('Lakbay Angat V9 — RBAC, 16 Barangays, Unified Featuring, Analytics & Assets', () => {
+  it('verifies all 16 official PSA Barangays of Angat and zero Poblacion references in data/translations', () => {
+    expect(ANGAT_BARANGAYS).toHaveLength(16);
+    expect(isOfficialAngatBarangay('Brgy. Sto. Cristo')).toBe(true);
+    expect(isOfficialAngatBarangay('Brgy. Poblacion')).toBe(false);
+
+    const state = createDefaultCmsState();
+    for (const dest of state.destinations) {
+      expect(
+        isOfficialAngatBarangay(dest.barangay),
+        `Destination ${dest.slug} has invalid barangay: ${dest.barangay}`
+      ).toBe(true);
+    }
+    for (const prod of state.products) {
+      expect(
+        isOfficialAngatBarangay(prod.barangay),
+        `Product ${prod.slug} has invalid barangay: ${prod.barangay}`
+      ).toBe(true);
+    }
+
+    const filesToScan = [
+      'data/destinations.ts',
+      'data/announcementsAndProducts.ts',
+      'data/featuredMedia.ts',
+      'data/itineraries.ts',
+      'i18n/translations.ts',
+    ];
+    for (const rel of filesToScan) {
+      const content = fs.readFileSync(path.join(srcDir, rel), 'utf8');
+      expect(content, `${rel} must not reference nonexistent Barangay Poblacion`).not.toMatch(
+        /Poblacion/i
+      );
+    }
+  });
+
+  it('verifies Tourism Office logo exists and fits under Cloudflare 25 MiB limit', () => {
+    expect(siteConfig.logos.tourismOffice).toBe('/images/logos/tourism-office.png');
+    const full = path.join(publicDir, siteConfig.logos.tourismOffice.slice(1));
+    expect(fs.existsSync(full)).toBe(true);
+    const stat = fs.statSync(full);
+    expect(stat.size).toBeGreaterThan(20_000);
+    expect(stat.size).toBeLessThan(25 * 1024 * 1024);
+  });
+
+  it('enforces granular custom roles & permissions alongside built-in Admin and Editor presets', () => {
+    expect(canRolePublish('admin')).toBe(true);
+    expect(canRolePublish('editor')).toBe(false);
+    expect(canRolePublish(null)).toBe(false);
+
+    expect(canRoleEditGlobalSite('admin')).toBe(true);
+    expect(canRoleEditGlobalSite('editor')).toBe(false);
+
+    expect(resolveSaveStatusForRole('editor', 'published')).toBe('draft');
+    expect(resolveSaveStatusForRole('admin', 'published')).toBe('published');
+
+    const customRoles = [
+      ...DEFAULT_STAFF_ROLES,
+      {
+        id: 'events-coord',
+        name: 'Events Coordinator',
+        description: 'Publishes announcements only',
+        permissions: ['manage_announcements' as const, 'publish_content' as const],
+      },
+    ];
+    const eventUser = {
+      id: 'u-evt',
+      email: 'events@angat.gov.ph',
+      fullName: 'Events Staff',
+      role: 'events-coord',
+      authSource: 'supabase' as const,
+    };
+    expect(roleHasPermission(eventUser, 'manage_announcements', customRoles)).toBe(true);
+    expect(roleHasPermission(eventUser, 'publish_content', customRoles)).toBe(true);
+    expect(roleHasPermission(eventUser, 'manage_users_roles', customRoles)).toBe(false);
+    expect(resolveSaveStatusForRole('events-coord', 'published', customRoles)).toBe('published');
+  });
+
+  it('builds unified Homepage Featured Carousel banners directly from featured Destinations, Products & Announcements', () => {
+    const state = createDefaultCmsState();
+    const unified = buildUnifiedFeaturedBanners({
+      destinations: state.destinations,
+      announcements: state.announcements,
+      products: state.products,
+      customBanners: state.banners,
+    });
+    expect(unified.some((b) => b.sourceKind === 'announcement')).toBe(true);
+    expect(unified.some((b) => b.sourceKind === 'destination')).toBe(true);
+    expect(unified.some((b) => b.sourceKind === 'product')).toBe(true);
+  });
+
+  it('aggregates daily visitor analytics, unique sessions, mobile share & top pages accurately', () => {
+    const now = new Date();
+    const iso = now.toISOString();
+    const summary = aggregateVisitorAnalytics(
+      [
+        { path: '/', session_id: 's1', device_type: 'mobile', visited_at: iso },
+        { path: '/destinations/sta-monica-parish-church', session_id: 's1', device_type: 'mobile', visited_at: iso },
+        { path: '/', session_id: 's2', device_type: 'desktop', visited_at: iso },
+      ],
+      7
+    );
+    expect(summary.totalViews).toBe(3);
+    expect(summary.uniqueSessions).toBe(2);
+    expect(summary.todayViews).toBe(3);
+    expect(summary.mobileSharePercent).toBe(67);
+    expect(summary.dailySeries).toHaveLength(7);
+    expect(summary.topPages[0]).toEqual({ path: '/', views: 2 });
+  });
+
+  it('clamps hero video trim windows safely inside total duration', () => {
+    const base = defaultSiteSettings.heroVideo;
+    const inverted = clampHeroVideoTrim({
+      ...base,
+      durationSeconds: 207,
+      useFullVideo: false,
+      trimStartSeconds: 120,
+      trimEndSeconds: 90,
+    });
+    expect(inverted.trimStartSeconds).toBe(120);
+    expect(inverted.trimEndSeconds).toBe(122);
+    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('treats Supabase empty arrays as authoritative instead of resurrecting deleted defaults', () => {
+    const fallback = createDefaultCmsState();
+    const mapped = buildCmsStateFromSupabaseResults(fallback, {
+      settingsPayload: fallback.settings,
+      destinations: [],
+      announcements: [],
+      products: [],
+      banners: [],
+      videos: [],
+      images: [],
+      officials: [],
+    });
+    expect(mapped.destinations).toEqual([]);
+    expect(mapped.officials).toEqual([]);
+  });
+
+  it('converts normal YouTube URLs to embed format and enforces 50 MiB video upload cap', () => {
+    expect(normalizeYouTubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual({
+      videoId: 'dQw4w9WgXcQ',
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+      thumbnailUrl: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    });
+    expect(normalizeYouTubeUrl('https://youtu.be/dQw4w9WgXcQ?t=12')?.embedUrl).toBe(
+      'https://www.youtube.com/embed/dQw4w9WgXcQ'
+    );
+    expect(normalizeYouTubeUrl('https://www.youtube.com/shorts/abc123XYZ')?.embedUrl).toBe(
+      'https://www.youtube.com/embed/abc123XYZ'
+    );
+    expect(normalizeYouTubeUrl('/video/hls/angat-film.m3u8')).toBeNull();
+
+    expect(
+      validateVideoFile({ name: 'promo.mp4', type: 'video/mp4', size: 12 * 1024 * 1024 })
+    ).toBeNull();
+    expect(
+      validateVideoFile({
+        name: 'huge.mp4',
+        type: 'video/mp4',
+        size: MAX_VIDEO_UPLOAD_BYTES + 1024,
+      })
+    ).toMatch(/50 MB/);
+    expect(
+      validateVideoFile({ name: 'photo.jpg', type: 'image/jpeg', size: 5000 })
+    ).toMatch(/MP4.*WebM/);
+  });
+
+  it('preserves hero mediaMode, slideshow settings, and Watch Official Film visibility toggle', () => {
+    const trimmed = clampHeroVideoTrim({
+      ...defaultSiteSettings.heroVideo,
+      mediaMode: 'slideshow',
+      showWatchFilmButton: false,
+      slideshowDurationSeconds: 8,
+      slideshowTransition: 'ken-burns',
+      heroSlides: [{ id: 's1', imageUrl: '/images/media/cinema-river-aerial.jpg', caption: 'River' }],
+    });
+    expect(trimmed.mediaMode).toBe('slideshow');
+    expect(trimmed.showWatchFilmButton).toBe(false);
+    expect(trimmed.slideshowDurationSeconds).toBe(8);
+    expect(trimmed.slideshowTransition).toBe('ken-burns');
+    expect(trimmed.heroSlides).toHaveLength(1);
+  });
+
+  it('builds official @angat.tourism Facebook embed URL, validates post links & extracts headlines', () => {
+    expect(siteConfig.tourismOffice.facebookUrl).toBe(OFFICIAL_FB_PAGE_URL);
+    expect(defaultSiteSettings.footer.facebookUrl).toBe(OFFICIAL_FB_PAGE_URL);
+    expect(defaultSiteSettings.facebookIntegration?.showEmbedFeed).toBe(true);
+
+    const embed = buildFacebookPageEmbedUrl(OFFICIAL_FB_PAGE_URL);
+    expect(embed).toContain('facebook.com/plugins/page.php');
+    expect(embed).toContain(encodeURIComponent(OFFICIAL_FB_PAGE_URL));
+
+    expect(
+      isValidFacebookPostUrl('https://www.facebook.com/angat.tourism/posts/pfbid0abc123')
+    ).toBe(true);
+    expect(isValidFacebookPostUrl('https://fb.watch/xyz/')).toBe(true);
+    expect(isValidFacebookPostUrl('https://evil.example.com/fake')).toBe(false);
+    expect(isValidFacebookPostUrl('not-a-url')).toBe(false);
+
+    expect(extractHeadlineFromCaption('Fiesta sa Angat 2026!\nJoin us at Brgy. Sto. Cristo.')).toBe(
+      'Fiesta sa Angat 2026!'
+    );
+  });
+
+  it('verifies every default image path used inside /core creation forms exists in public/', () => {
+    const coreDir = path.resolve(__dirname, '../../components/core');
+    const files = fs.readdirSync(coreDir).filter((f) => f.endsWith('.tsx'));
+    const pathPattern = /['"](\/(?:images|video)\/[^'"\s]+)['"]/g;
+    for (const file of files) {
+      const content = fs.readFileSync(path.join(coreDir, file), 'utf8');
+      for (const match of content.matchAll(pathPattern)) {
+        const assetPath = match[1];
+        if (assetPath.includes('...')) continue;
+        expect(
+          fs.existsSync(path.join(publicDir, assetPath.slice(1))),
+          `Default path ${assetPath} in ${file} must exist in public/`
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('hydrates heritageSection, itinerariesSection, and planVisitSection defaults cleanly for legacy rows', () => {
+    const fallback = createDefaultCmsState();
+    const hydrated = buildCmsStateFromSupabaseResults(fallback, {
+      settingsPayload: { brandName: 'Lakbay Angat' },
+    });
+    expect(hydrated.settings.heritageSection?.milestones.length).toBeGreaterThanOrEqual(5);
+    expect(hydrated.settings.itinerariesSection?.itineraries.length).toBeGreaterThanOrEqual(3);
+    expect(hydrated.settings.planVisitSection?.byCarSteps.length).toBeGreaterThanOrEqual(3);
+    expect(hydrated.settings.planVisitSection?.byCommuteSteps.length).toBeGreaterThanOrEqual(3);
+    expect(hydrated.settings.planVisitSection?.tips.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('defaults stickyBackgroundOnScroll to false and clamps scrollBackgroundOpacity between 55 and 88', () => {
+    const defaults = createDefaultCmsState().settings.heroVideo;
+    expect(defaults.stickyBackgroundOnScroll).toBe(false);
+    expect(defaults.scrollBackgroundOpacity).toBe(74);
+
+    const low = clampHeroVideoTrim({
+      ...defaults,
+      stickyBackgroundOnScroll: true,
+      scrollBackgroundOpacity: 10,
+    });
+    expect(low.stickyBackgroundOnScroll).toBe(true);
+    expect(low.scrollBackgroundOpacity).toBe(55);
+
+    const high = clampHeroVideoTrim({
+      ...defaults,
+      scrollBackgroundOpacity: 99,
+    });
+    expect(high.scrollBackgroundOpacity).toBe(88);
+  });
+
+  it('defaults navbarLogo to tourism-office with white auto-contour padding and clamps paddingPx', () => {
+    const def = createDefaultCmsState().settings.navbarLogo;
+    expect(def?.source).toBe('tourism-office');
+    expect(def?.backdrop.enabled).toBe(true);
+    expect(def?.backdrop.shape).toBe('auto-contour');
+    expect(def?.backdrop.color).toBe('#FFFFFF');
+    expect(def?.backdrop.paddingPx).toBe(5);
+
+    const clampedLow = normalizeNavbarLogoSettings({
+      source: 'custom',
+      backdrop: { enabled: true, shape: 'arch', color: '#F5C431', paddingPx: -5 },
+    });
+    expect(clampedLow.backdrop.paddingPx).toBe(0);
+    expect(clampedLow.backdrop.shape).toBe('arch');
+
+    const clampedHigh = normalizeNavbarLogoSettings({
+      backdrop: { enabled: true, shape: 'circle', color: '#081840', paddingPx: 99 },
+    });
+    expect(clampedHigh.backdrop.paddingPx).toBe(14);
+  });
+});
