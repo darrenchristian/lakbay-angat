@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
+  ChevronDown,
   Pause,
   Play,
   Search,
@@ -256,7 +257,7 @@ export function HeroSection({ onOpenFilm, filmOpen }: HeroSectionProps) {
       )}
 
       <div
-        className={`relative min-h-[76svh] sm:min-h-[90vh] flex flex-col justify-end overflow-hidden text-white ${
+        className={`relative min-h-[100svh] sm:min-h-[90vh] flex flex-col justify-end overflow-hidden text-white ${
           stickyBg ? 'z-10 bg-transparent' : 'bg-[var(--theme-navy-dark)]'
         }`}
       >
@@ -387,7 +388,7 @@ export function HeroSection({ onOpenFilm, filmOpen }: HeroSectionProps) {
         )}
 
         {/* Left-Anchored Dynamic Editorial Hero Copy */}
-        <div className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-32 pb-7 sm:pb-14">
+        <div className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-32 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-14">
           <div className="max-w-2xl space-y-3 sm:space-y-5">
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
@@ -483,12 +484,30 @@ export function HeroSection({ onOpenFilm, filmOpen }: HeroSectionProps) {
             </motion.div>
           </div>
         </div>
+
+        {/* Subtle Mobile-Only Scroll-to-Explore Cue (sits cleanly above bottom nav & beside cutouts) */}
+        <button
+          type="button"
+          onClick={() => {
+            document.getElementById('angat-glance')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+          aria-label="Scroll down to explore"
+          className="sm:hidden absolute bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-4 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--theme-navy-dark)]/55 backdrop-blur-md border border-white/20 text-[11px] font-semibold text-white/90 active:scale-95 transition-transform cursor-pointer"
+        >
+          <span>Scroll to explore</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-[var(--theme-accent-gold)] ${
+              prefersReducedMotion ? '' : 'animate-bounce'
+            }`}
+          />
+        </button>
       </div>
 
       {/* Angat at a Glance Highlights Strip (Tactile 2×2 Cards on Mobile, Clean Divider Bar on Desktop) */}
       {sectionVisibility.prideStats && prideStats.length > 0 && (
         <div
-          className={`relative z-10 border-b border-[#E5DFD3] ${
+          id="angat-glance"
+          className={`relative z-10 border-b border-[#E5DFD3] scroll-mt-14 ${
             stickyBg ? 'ambient-frost-light' : 'bg-[var(--theme-card-bg)]'
           }`}
         >

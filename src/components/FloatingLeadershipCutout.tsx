@@ -19,7 +19,8 @@ export function FloatingLeadershipCutout() {
   const isMapPage = pathname === '/map';
   const isCorePage = pathname.startsWith('/core');
   const isDetailPage =
-    pathname.startsWith('/destinations/') && pathname.length > '/destinations/'.length;
+    (pathname.startsWith('/destinations/') && pathname.length > '/destinations/'.length) ||
+    (pathname.startsWith('/products/') && pathname.length > '/products/'.length);
 
   useEffect(() => {
     if (isMapPage || isCorePage) {
