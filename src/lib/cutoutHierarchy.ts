@@ -122,6 +122,8 @@ export interface PositionedFloatingCutout {
   row: 'front' | 'back';
   baseZIndex: number;
   isCenter: boolean;
+  /** True for front-row officials + first 2 outer-wing staff (keeps mobile corner <= 5 silhouettes). */
+  mobileVisible: boolean;
 }
 
 /**
@@ -156,6 +158,7 @@ export function buildFloatingPyramid(pinned: OfficialRecord[]): PositionedFloati
       row: 'back',
       baseZIndex: Math.max(1, 10 - Math.floor(idx / 2)),
       isCenter: false,
+      mobileVisible: idx < 2,
     };
     // 1st staff steps out behind right outer shoulder; 2nd behind left; alternating
     if (idx % 2 === 0) rightWing.push(entry);
@@ -169,6 +172,7 @@ export function buildFloatingPyramid(pinned: OfficialRecord[]): PositionedFloati
       row: 'front' as const,
       baseZIndex: 30,
       isCenter: false,
+      mobileVisible: true,
     })),
     ...mayors.map((official) => ({
       official,
@@ -176,6 +180,7 @@ export function buildFloatingPyramid(pinned: OfficialRecord[]): PositionedFloati
       row: 'front' as const,
       baseZIndex: 40,
       isCenter: true,
+      mobileVisible: true,
     })),
     ...councilors.map((official) => ({
       official,
@@ -183,6 +188,7 @@ export function buildFloatingPyramid(pinned: OfficialRecord[]): PositionedFloati
       row: 'front' as const,
       baseZIndex: 20,
       isCenter: false,
+      mobileVisible: true,
     })),
   ];
 

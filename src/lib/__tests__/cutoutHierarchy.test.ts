@@ -88,5 +88,21 @@ describe('cutoutHierarchy — Centered Mayor & V-Formation Floating Pyramid', ()
       'staff-1',
     ]);
     expect(twoStaffPyramid.map((x) => x.baseZIndex)).toEqual([10, 30, 40, 20, 10]);
+    expect(twoStaffPyramid.filter((x) => x.mobileVisible)).toHaveLength(5);
+
+    const staff3 = makePerson({ id: 'staff-3', name: 'Staff 3', group: 'tourism-staff' });
+    const staff4 = makePerson({ id: 'staff-4', name: 'Staff 4', group: 'cso-partners' });
+    const sevenPersonPyramid = buildFloatingPyramid([
+      ...municipalOfficials,
+      staff1,
+      staff2,
+      staff3,
+      staff4,
+    ]);
+    expect(sevenPersonPyramid).toHaveLength(7);
+    expect(sevenPersonPyramid.filter((x) => x.mobileVisible)).toHaveLength(5);
+    expect(
+      sevenPersonPyramid.filter((x) => !x.mobileVisible).map((x) => x.official.id)
+    ).toEqual(['staff-4', 'staff-3']);
   });
 });

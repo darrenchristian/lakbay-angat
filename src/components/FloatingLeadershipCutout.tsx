@@ -81,19 +81,20 @@ export function FloatingLeadershipCutout() {
     : 'bottom-[calc(52px+env(safe-area-inset-bottom))] md:bottom-0';
 
   const renderStandee = (entry: PositionedFloatingCutout) => {
-    const { official, baseZIndex, isCenter, row } = entry;
+    const { official, baseZIndex, isCenter, row, mobileVisible } = entry;
     const isHovered = hoveredId === official.id;
     const someoneElseHovered = hoveredId !== null && !isHovered;
 
-    // Compact glued mobile standees resting flush on top of the slim 52px tab bar
-    const heightClass =
+    // Explicit aspect-locked standee boxes prevent iOS WebKit flex-col/w-auto intrinsic-width bugs
+    // that previously caused an outer-left silhouette to split away from the cluster.
+    const boxClass =
       row === 'back'
-        ? 'h-[44px] sm:h-[96px]'
+        ? 'w-[25px] h-[44px] sm:w-[50px] sm:h-[96px]'
         : isCenter
-        ? 'h-[64px] sm:h-[138px]'
+        ? 'w-[36px] h-[64px] sm:w-[74px] sm:h-[138px]'
         : entry.tier === 'tourism-officer'
-        ? 'h-[54px] sm:h-[116px]'
-        : 'h-[50px] sm:h-[110px]';
+        ? 'w-[31px] h-[54px] sm:w-[62px] sm:h-[116px]'
+        : 'w-[29px] h-[50px] sm:w-[58px] sm:h-[110px]';
 
     return (
       <button
@@ -105,7 +106,9 @@ export function FloatingLeadershipCutout() {
         onClick={() => handleSelectOfficial(official.id)}
         aria-label={`${official.name} — ${localize(official.roleTitle)}`}
         style={{ zIndex: isHovered ? 50 : baseZIndex }}
-        className={`relative flex flex-col items-center justify-end cursor-pointer focus:outline-none transition-all duration-200 origin-bottom ${
+        className={`${
+          mobileVisible ? 'block' : 'hidden md:block'
+        } relative shrink-0 -ml-3 sm:-ml-6 first:ml-0 cursor-pointer focus:outline-none transition-all duration-200 origin-bottom ${boxClass} ${
           isHovered
             ? 'scale-110 -translate-y-1.5'
             : someoneElseHovered
@@ -132,7 +135,7 @@ export function FloatingLeadershipCutout() {
         <img
           src={official.cutoutImageUrl}
           alt={official.name}
-          className={`w-auto object-contain object-bottom drop-shadow-[0_6px_14px_rgba(4,13,36,0.68)] ${heightClass}`}
+          className="block w-full h-full object-contain object-bottom pointer-events-none drop-shadow-[0_6px_14px_rgba(4,13,36,0.68)]"
         />
       </button>
     );
@@ -159,7 +162,7 @@ export function FloatingLeadershipCutout() {
             <X className="w-3 h-3" />
           </button>
 
-          <div className="relative flex items-end -space-x-3.5 sm:-space-x-6">
+          <div className="relative flex flex-nowrap items-end">
             {pyramid.map(renderStandee)}
           </div>
         </motion.aside>
