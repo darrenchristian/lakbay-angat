@@ -56,10 +56,18 @@ export function CoreFeaturedMediaManager() {
     deleteVideo,
     saveImage,
     deleteImage,
+    saveSiteSettings,
   } = useCms();
 
   const canEditMedia = hasPermission('manage_media');
   const [tab, setTab] = useState<MediaTab>('banners');
+  const [carouselAutoSlide, setCarouselAutoSlide] = useState<boolean>(
+    state.settings.featuredCarousel?.autoSlide !== false
+  );
+  const [carouselIntervalSec, setCarouselIntervalSec] = useState<number>(
+    state.settings.featuredCarousel?.intervalSeconds ?? 5
+  );
+  const [savingCarousel, setSavingCarousel] = useState(false);
   const [editBanner, setEditBanner] = useState<FeaturedBanner | null>(null);
   const [editVideo, setEditVideo] = useState<FeaturedVideo | null>(null);
   const [editImage, setEditImage] = useState<FeaturedImage | null>(null);
@@ -294,6 +302,96 @@ export function CoreFeaturedMediaManager() {
       {/* BANNERS TAB */}
       {tab === 'banners' && (
         <div className="space-y-4">
+          {/* Featured Highlights Auto-Slide Speed Settings */}
+          <div className="bg-white rounded-2xl border border-[#E5DFD3] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="font-editorial text-base font-semibold text-navy-900">
+                Featured Highlights Auto-Slide Settings
+              </h3>
+              <p className="text-xs text-ink-500">
+                All ⭐ Featured Destinations, Events, Local Products, Videos, and Photos appear
+                together in the homepage Featured Highlights carousel.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-navy-900 cursor-pointer bg-ivory-50 border border-[#E5DFD3] px-3 py-2 rounded-xl">
+                <input
+                  type="checkbox"
+                  disabled={!canEditMedia}
+                  checked={carouselAutoSlide}
+                  onChange={(e) => setCarouselAutoSlide(e.target.checked)}
+                  className="accent-navy-900"
+                />
+                <span>Auto-Slide</span>
+              </label>
+
+              <div className="inline-flex items-center gap-1">
+                {[3, 5, 7, 10, 15].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={!canEditMedia || !carouselAutoSlide}
+                    onClick={() => setCarouselIntervalSec(sec)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer disabled:opacity-45 ${
+                      carouselIntervalSec === sec
+                        ? 'bg-navy-900 text-gold-300 border-navy-900'
+                        : 'bg-white text-ink-600 border-[#DDD6C7] hover:border-navy-900/40'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-500">
+                <input
+                  type="number"
+                  min={2}
+                  max={30}
+                  disabled={!canEditMedia || !carouselAutoSlide}
+                  value={carouselIntervalSec}
+                  onChange={(e) =>
+                    setCarouselIntervalSec(Math.max(2, Math.min(30, Number(e.target.value) || 5)))
+                  }
+                  className="w-16 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] text-xs font-mono text-navy-900 disabled:opacity-45"
+                />
+                <span>sec</span>
+              </label>
+
+              {canEditMedia && (
+                <button
+                  type="button"
+                  disabled={savingCarousel}
+                  onClick={async () => {
+                    setSavingCarousel(true);
+                    try {
+                      await saveSiteSettings({
+                        ...state.settings,
+                        featuredCarousel: {
+                          autoSlide: carouselAutoSlide,
+                          intervalSeconds: Math.max(2, Math.min(30, carouselIntervalSec)),
+                        },
+                      });
+                      notify(
+                        carouselAutoSlide
+                          ? `Featured Highlights auto-slide set to every ${carouselIntervalSec}s.`
+                          : 'Featured Highlights auto-slide paused (manual navigation).'
+                      );
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Save failed.', 'error');
+                    } finally {
+                      setSavingCarousel(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-navy-900 text-gold-300 text-xs font-bold hover:opacity-92 cursor-pointer disabled:opacity-60"
+                >
+                  {savingCarousel ? 'Saving...' : 'Save Timing'}
+                </button>
+              )}
+            </div>
+          </div>
+
           {editBanner && (
             <div className="bg-white rounded-3xl border-2 border-gold-400/70 p-5 sm:p-6 shadow-xl space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-[#EFEAE0]">

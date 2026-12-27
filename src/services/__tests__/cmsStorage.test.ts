@@ -20,6 +20,7 @@ import {
   canRoleEditGlobalSite,
   canRolePublish,
   clampHeroVideoTrim,
+  normalizeFeaturedCarouselSettings,
   normalizeNavbarLogoSettings,
   resolveActiveCategories,
   resolveFeatureToggleStatus,
@@ -508,5 +509,34 @@ describe('Lakbay Angat V9 — RBAC, 16 Barangays, Unified Featuring, Analytics &
         localEndpoint
       )
     ).toBe('http://127.0.0.1:54321/storage/v1/upload/resumable/local1');
+  });
+
+  it('V25: consolidates all featured types into Featured Highlights and clamps auto-slide interval', () => {
+    const base = createDefaultCmsState();
+    const banners = buildUnifiedFeaturedBanners({
+      destinations: base.destinations.map((d) => ({ ...d, featured: true })),
+      announcements: base.announcements,
+      products: base.products,
+      videos: base.videos.map((v) => ({ ...v, featured: true })),
+      images: [base.images[0]].map((i) => ({ ...i, featured: true })),
+      customBanners: base.banners,
+    });
+    // No 3-4 item cutoff: includes ALL featured destinations, videos & starred images
+    expect(banners.filter((b) => b.sourceKind === 'destination')).toHaveLength(base.destinations.length);
+    expect(banners.some((b) => b.sourceKind === 'video')).toBe(true);
+    expect(banners.some((b) => b.sourceKind === 'image')).toBe(true);
+
+    expect(normalizeFeaturedCarouselSettings(undefined)).toEqual({
+      autoSlide: true,
+      intervalSeconds: 5,
+    });
+    expect(normalizeFeaturedCarouselSettings({ autoSlide: false, intervalSeconds: 99 })).toEqual({
+      autoSlide: false,
+      intervalSeconds: 30,
+    });
+    expect(normalizeFeaturedCarouselSettings({ autoSlide: true, intervalSeconds: 1 })).toEqual({
+      autoSlide: true,
+      intervalSeconds: 2,
+    });
   });
 });

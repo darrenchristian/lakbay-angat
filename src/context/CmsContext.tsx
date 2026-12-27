@@ -404,20 +404,30 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
         'manage_destinations',
         state.roles
       );
-      if (!canEditGlobal && !canEditGuides) {
+      const canEditMedia = roleHasPermission(staffUser, 'manage_media', state.roles);
+      if (!canEditGlobal && !canEditGuides && !canEditMedia) {
         throw new Error('Your role cannot update global site settings.');
       }
 
       // Enforce least-privilege on the client: Editors without global design
-      // permissions may only update History, Itineraries, Plan Your Visit, and Categories.
+      // permissions may only update their permitted module settings.
       const merged: SiteSettings = canEditGlobal
         ? next
         : {
             ...state.settings,
-            categories: next.categories ?? state.settings.categories,
-            heritageSection: next.heritageSection ?? state.settings.heritageSection,
-            itinerariesSection: next.itinerariesSection ?? state.settings.itinerariesSection,
-            planVisitSection: next.planVisitSection ?? state.settings.planVisitSection,
+            ...(canEditGuides
+              ? {
+                  categories: next.categories ?? state.settings.categories,
+                  heritageSection: next.heritageSection ?? state.settings.heritageSection,
+                  itinerariesSection: next.itinerariesSection ?? state.settings.itinerariesSection,
+                  planVisitSection: next.planVisitSection ?? state.settings.planVisitSection,
+                }
+              : {}),
+            ...(canEditMedia
+              ? {
+                  featuredCarousel: next.featuredCarousel ?? state.settings.featuredCarousel,
+                }
+              : {}),
           };
 
       const normalized: SiteSettings = {
@@ -528,16 +538,6 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
     [state.settings.categories]
   );
 
-  const unifiedFeaturedBanners = useMemo(
-    () =>
-      buildUnifiedFeaturedBanners({
-        destinations: state.destinations,
-        announcements: state.announcements,
-        products: state.products,
-        customBanners: state.banners,
-      }),
-    [state.destinations, state.announcements, state.products, state.banners]
-  );
   const publishedVideos = useMemo(
     () =>
       buildUnifiedFeaturedVideos({
@@ -566,6 +566,25 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
   const autoLinkedImages = useMemo(
     () => publishedImages.filter((i) => i.isAutoLinked),
     [publishedImages]
+  );
+  const unifiedFeaturedBanners = useMemo(
+    () =>
+      buildUnifiedFeaturedBanners({
+        destinations: state.destinations,
+        announcements: state.announcements,
+        products: state.products,
+        videos: publishedVideos,
+        images: publishedImages,
+        customBanners: state.banners,
+      }),
+    [
+      state.destinations,
+      state.announcements,
+      state.products,
+      publishedVideos,
+      publishedImages,
+      state.banners,
+    ]
   );
   const unifiedFeaturedStrip = useMemo(
     () =>

@@ -36,9 +36,8 @@ const COLOR_FIELDS: { key: keyof ThemeColors; label: string }[] = [
 ];
 
 const VISIBILITY_LABELS: { key: keyof SectionVisibility; label: string }[] = [
-  { key: 'featuredStrip', label: 'Featured Destinations Strip (Below Hero)' },
   { key: 'prideStats', label: 'Angat Highlights Strip' },
-  { key: 'featuredBanners', label: 'Featured Banners Carousel' },
+  { key: 'featuredBanners', label: 'Featured Highlights Carousel' },
   { key: 'announcements', label: 'Announcements & Events' },
   { key: 'localProducts', label: 'Local Products & Pasalubong' },
   { key: 'pillars', label: 'Explore by Experience Grid' },

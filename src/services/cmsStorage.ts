@@ -11,6 +11,7 @@ import type {
   CmsState,
   Destination,
   FeaturedBanner,
+  FeaturedCarouselSettings,
   FeaturedImage,
   FeaturedVideo,
   HeroVideoSettings,
@@ -209,19 +210,34 @@ export function buildProductGoogleMapsUrl(product: LocalProduct): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery)}`;
 }
 
+export function normalizeFeaturedCarouselSettings(
+  input?: Partial<FeaturedCarouselSettings> | null
+): FeaturedCarouselSettings {
+  const rawSec = Number(input?.intervalSeconds);
+  const intervalSeconds = Number.isFinite(rawSec)
+    ? Math.max(2, Math.min(30, Math.round(rawSec)))
+    : 5;
+  return {
+    autoSlide: input?.autoSlide !== undefined ? Boolean(input.autoSlide) : true,
+    intervalSeconds,
+  };
+}
+
 /**
- * Derive unified Homepage Featured Carousel banners directly from 1-click Featured
- * Destinations, Announcements, and Local Products — plus any optional Custom Promo Banners.
+ * Derive unified Homepage Featured Highlights banners directly from ALL published
+ * ⭐ Featured Destinations, Announcements, Local Products, Featured Videos (incl. auto-linked),
+ * Starred Images, and Custom Promo Banners — zero arbitrary 3–4 item cutoff.
  */
 export function buildUnifiedFeaturedBanners(params: {
   destinations: Destination[];
   announcements: Announcement[];
   products: LocalProduct[];
+  videos?: FeaturedVideo[];
+  images?: FeaturedImage[];
   customBanners: FeaturedBanner[];
 }): FeaturedBanner[] {
   const fromAnnouncements: FeaturedBanner[] = params.announcements
     .filter((a) => a.status === 'published' && (a.featured || a.pinned))
-    .slice(0, 3)
     .map((a) => ({
       id: `auto-ann-${a.id}`,
       slug: a.slug,
@@ -242,7 +258,6 @@ export function buildUnifiedFeaturedBanners(params: {
 
   const fromDestinations: FeaturedBanner[] = params.destinations
     .filter((d) => (d.status ?? 'published') === 'published' && d.featured)
-    .slice(0, 4)
     .map((d) => ({
       id: `auto-dest-${d.id}`,
       slug: d.slug,
@@ -263,7 +278,6 @@ export function buildUnifiedFeaturedBanners(params: {
 
   const fromProducts: FeaturedBanner[] = params.products
     .filter((p) => p.status === 'published' && p.featured)
-    .slice(0, 3)
     .map((p) => ({
       id: `auto-prod-${p.id}`,
       slug: p.slug,
@@ -282,12 +296,66 @@ export function buildUnifiedFeaturedBanners(params: {
       sourceKind: 'product',
     }));
 
+  const fromVideos: FeaturedBanner[] = (params.videos ?? [])
+    .filter((v) => (v.status ?? 'published') === 'published' && (v.featured || v.isAutoLinked))
+    .map((v) => ({
+      id: `auto-vid-${v.id}`,
+      slug: v.slug,
+      badge: {
+        en: `Featured Video · ${v.durationLabel}`,
+        fil: `Tampok na Video · ${v.durationLabel}`,
+      },
+      title: v.title,
+      subtitle: v.sourceOriginLabel || v.description,
+      ctaLabel: { en: 'Play Video', fil: 'Panoorin ang Video' },
+      ctaTo: '/#featured-videos',
+      imageUrl: v.thumbnailUrl,
+      accentHex: '#9E2A2B',
+      active: true,
+      status: 'published',
+      sourceKind: 'video',
+      video: v,
+    }));
+
+  const fromImages: FeaturedBanner[] = (params.images ?? [])
+    .filter((i) => (i.status ?? 'published') === 'published' && (i.featured || i.isAutoLinked))
+    .map((i) => ({
+      id: `auto-img-${i.id}`,
+      slug: i.id,
+      badge: {
+        en: `Featured Photo · ${i.locationLabel}`,
+        fil: `Tampok na Larawan · ${i.locationLabel}`,
+      },
+      title: i.title,
+      subtitle: i.sourceOriginLabel || i.caption,
+      ctaLabel: { en: 'Expand Photo', fil: 'Buksan ang Larawan' },
+      ctaTo: '/#featured-images',
+      imageUrl: i.imageUrl,
+      accentHex: '#5B4B8A',
+      active: true,
+      status: 'published',
+      sourceKind: 'image',
+      photo: {
+        id: i.id,
+        url: i.imageUrl,
+        caption: i.title,
+        alt: i.title,
+      },
+    }));
+
   const custom: FeaturedBanner[] = params.customBanners
     .filter((b) => (b.status ?? 'published') === 'published' && b.active)
     .map((b) => ({ ...b, sourceKind: 'custom' as const }));
 
-  // Balanced editorial mix: announcements first, then featured destinations, products, then custom promos
-  return [...fromAnnouncements, ...fromDestinations, ...fromProducts, ...custom];
+  // Balanced editorial mix: announcements first, destinations, products, videos, photos, then custom promos
+  return [
+    ...fromAnnouncements,
+    ...fromDestinations,
+    ...fromProducts,
+    ...fromVideos,
+    ...fromImages,
+    ...custom,
+  ];
 }
 
 function normalizeMediaUrlKey(url: string): string {
@@ -686,6 +754,7 @@ export function buildCmsStateFromSupabaseResults(
             ...defaultSiteSettings.sectionVisibility,
             ...s.sectionVisibility,
           },
+          featuredCarousel: normalizeFeaturedCarouselSettings(s.featuredCarousel),
           categories: Array.isArray(s.categories) && s.categories.length > 0 ? s.categories : undefined,
         }
       : fallback.settings,
@@ -775,6 +844,7 @@ export function loadLocalCmsState(): CmsState {
           ...defaultSiteSettings.sectionVisibility,
           ...parsed.settings?.sectionVisibility,
         },
+        featuredCarousel: normalizeFeaturedCarouselSettings(parsed.settings?.featuredCarousel),
         categories:
           Array.isArray(parsed.settings?.categories) && parsed.settings.categories.length > 0
             ? parsed.settings.categories

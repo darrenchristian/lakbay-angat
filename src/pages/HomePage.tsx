@@ -70,12 +70,16 @@ export function HomePage({ onOpenFilm, onPlayVideo, filmOpen }: HomePageProps) {
           : undefined
       }
     >
-      {/* 1. Cinematic Video Hero + Unified Featured Strip + Pride Stats */}
-      <HeroSection onOpenFilm={onOpenFilm} onPlayVideo={onPlayVideo} filmOpen={filmOpen} />
+      {/* 1. Cinematic Video Hero + Pride Stats */}
+      <HeroSection onOpenFilm={onOpenFilm} filmOpen={filmOpen} />
 
-      {/* Featured Promotional Banners Carousel (Unified: Destinations, Events, Products & Custom) */}
+      {/* Unified Featured Highlights Carousel (ALL Featured Places, Events, Products, Videos, Photos & Custom Banners) */}
       {visibility.featuredBanners && (
-        <FeaturedBannersCarousel banners={unifiedFeaturedBanners} />
+        <FeaturedBannersCarousel
+          banners={unifiedFeaturedBanners}
+          settings={state.settings.featuredCarousel}
+          onPlayVideo={onPlayVideo}
+        />
       )}
 
       {/* Tourism Announcements & Advisories */}

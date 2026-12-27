@@ -174,6 +174,11 @@ export interface DestinationFilter {
   language?: Language;
 }
 
+export interface FeaturedCarouselSettings {
+  autoSlide: boolean;
+  intervalSeconds: number;
+}
+
 export interface FeaturedBanner {
   id: string;
   slug: string;
@@ -186,7 +191,9 @@ export interface FeaturedBanner {
   accentHex: string;
   active: boolean;
   status?: PublishStatus;
-  sourceKind?: 'custom' | 'destination' | 'announcement' | 'product';
+  sourceKind?: 'custom' | 'destination' | 'announcement' | 'product' | 'video' | 'image';
+  video?: FeaturedVideo;
+  photo?: DestinationMedia;
 }
 
 export interface FeaturedVideo {
@@ -474,6 +481,7 @@ export interface SiteSettings {
   };
   themeColors: ThemeColors;
   sectionVisibility: SectionVisibility;
+  featuredCarousel?: FeaturedCarouselSettings;
   categories?: Category[];
 }
 

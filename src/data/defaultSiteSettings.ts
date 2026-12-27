@@ -365,8 +365,12 @@ export const defaultSiteSettings: SiteSettings = {
     facebookLabel: siteConfig.tourismOffice.facebookLabel,
   },
   themeColors: { ...THEME_PRESETS[0].colors },
+  featuredCarousel: {
+    autoSlide: true,
+    intervalSeconds: 5,
+  },
   sectionVisibility: {
-    featuredStrip: true,
+    featuredStrip: false,
     prideStats: true,
     featuredBanners: true,
     announcements: true,
