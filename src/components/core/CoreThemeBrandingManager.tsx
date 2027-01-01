@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Eye, Palette, RotateCcw } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Eye,
+  Image as ImageIcon,
+  Palette,
+  RotateCcw,
+} from 'lucide-react';
 import { useCms } from '@/context/CmsContext';
 import {
   BrandLogoBadge,
@@ -7,8 +15,11 @@ import {
   resolveNavbarLogoAlt,
   resolveNavbarLogoUrl,
 } from '@/components/BrandLogoBadge';
-import { THEME_PRESETS } from '@/data/defaultSiteSettings';
+import { DEFAULT_HOMEPAGE_SECTION_ORDER, THEME_PRESETS } from '@/data/defaultSiteSettings';
+import { normalizeHomepageSections } from '@/services/cmsStorage';
 import type {
+  HomepageSectionKey,
+  HomepageSectionStyle,
   LogoBackdropShape,
   NavbarLogoSettings,
   NavbarLogoSource,
@@ -35,21 +46,26 @@ const COLOR_FIELDS: { key: keyof ThemeColors; label: string }[] = [
   { key: 'textMuted', label: 'Muted Text' },
 ];
 
-const VISIBILITY_LABELS: { key: keyof SectionVisibility; label: string }[] = [
-  { key: 'prideStats', label: 'Angat Highlights Strip' },
-  { key: 'featuredBanners', label: 'Featured Highlights Carousel' },
-  { key: 'announcements', label: 'Announcements & Events' },
-  { key: 'localProducts', label: 'Local Products & Pasalubong' },
-  { key: 'pillars', label: 'Explore by Experience Grid' },
-  { key: 'destinationsDirectory', label: 'Destinations Directory Showcase' },
-  { key: 'featuredVideos', label: 'Featured Videos Cinema Hub' },
-  { key: 'featuredImages', label: 'Featured Images Gallery' },
-  { key: 'leadershipSection', label: 'Municipal Leadership Standees Section' },
+const SECTION_LABELS: Record<HomepageSectionKey, string> = {
+  featuredBanners: 'Featured Highlights Carousel',
+  announcements: 'Announcements & Events',
+  localProducts: 'Local Products & Pasalubong',
+  pillars: 'Explore by Experience Grid',
+  destinationsDirectory: 'Destinations Directory Showcase',
+  featuredVideos: 'Featured Videos Cinema Hub',
+  featuredImages: 'Featured Images Gallery',
+  leadershipSection: 'Municipal Leadership Standees Section',
+  heritageTimeline: 'Heritage Timeline',
+  interactiveMap: 'Interactive Map Preview',
+  itineraries: 'Curated Itineraries Teaser',
+  planVisitBanner: 'Plan Your Visit Callout Banner',
+};
+
+const BG_COLOR_SWATCHES = ['#FBF9F5', '#FFFFFF', '#F3EFE6', '#E8F0FE', '#ECFDF5', '#081840', '#040D24', '#18362B'];
+
+const FIXED_VISIBILITY_LABELS: { key: keyof SectionVisibility; label: string }[] = [
+  { key: 'prideStats', label: 'Angat Highlights Strip (Under Hero)' },
   { key: 'floatingCutouts', label: 'Floating Corner Cutouts' },
-  { key: 'heritageTimeline', label: 'Heritage Timeline' },
-  { key: 'interactiveMap', label: 'Interactive Map Preview' },
-  { key: 'itineraries', label: 'Curated Itineraries Teaser' },
-  { key: 'planVisitBanner', label: 'Plan Your Visit Callout Banner' },
 ];
 
 export function CoreThemeBrandingManager() {
@@ -58,7 +74,41 @@ export function CoreThemeBrandingManager() {
   const [draft, setDraft] = useState<SiteSettings>(() =>
     JSON.parse(JSON.stringify(state.settings))
   );
+  const [expandedSection, setExpandedSection] = useState<HomepageSectionKey | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  const sectionsConfig = normalizeHomepageSections(draft.homepageSections);
+
+  const moveSection = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= sectionsConfig.order.length) return;
+    const nextOrder = [...sectionsConfig.order];
+    const [moved] = nextOrder.splice(index, 1);
+    nextOrder.splice(target, 0, moved);
+    setDraft({
+      ...draft,
+      homepageSections: { ...sectionsConfig, order: nextOrder },
+    });
+  };
+
+  const updateSectionStyle = (key: HomepageSectionKey, patch: Partial<HomepageSectionStyle>) => {
+    const current = sectionsConfig.styles[key] ?? {
+      bgMode: 'default',
+      bgColor: '#F3EFE6',
+      overlayOpacity: 45,
+      textTone: 'auto',
+    };
+    setDraft({
+      ...draft,
+      homepageSections: {
+        ...sectionsConfig,
+        styles: {
+          ...sectionsConfig.styles,
+          [key]: { ...current, ...patch },
+        },
+      },
+    });
+  };
 
   useEffect(() => {
     setDraft(JSON.parse(JSON.stringify(state.settings)));
@@ -641,16 +691,45 @@ export function CoreThemeBrandingManager() {
         </label>
       </div>
 
-      {/* Section Visibility Toggles */}
-      <div className="bg-white rounded-3xl border border-[#E5DFD3] p-5 sm:p-7 shadow-xs space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-[#EFEAE0]">
-          <Eye className="w-5 h-5 text-[#B88424]" />
-          <h3 className="font-editorial text-xl font-semibold text-navy-900">
-            Homepage Section Visibility
-          </h3>
+      {/* Homepage Sections: Order, Visibility & Per-Section Backgrounds */}
+      <div className="bg-white rounded-3xl border border-[#E5DFD3] p-5 sm:p-7 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[#EFEAE0]">
+          <div className="flex items-center gap-2">
+            <Eye className="w-5 h-5 text-[#B88424]" />
+            <div>
+              <h3 className="font-editorial text-xl font-semibold text-navy-900">
+                Homepage Sections: Order, Visibility &amp; Backgrounds
+              </h3>
+              <p className="text-xs text-ink-500">
+                Reorder sections however you like, toggle visibility, or set a custom background
+                color or photo per section.
+              </p>
+            </div>
+          </div>
+
+          {canEditGlobalSite && (
+            <button
+              type="button"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  homepageSections: {
+                    order: [...DEFAULT_HOMEPAGE_SECTION_ORDER],
+                    styles: {},
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#DDD6C7] text-xs font-bold text-ink-600 hover:bg-ivory-100 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Order &amp; Backgrounds</span>
+            </button>
+          )}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {VISIBILITY_LABELS.map(({ key, label }) => (
+
+        {/* Fixed Element Toggles */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {FIXED_VISIBILITY_LABELS.map(({ key, label }) => (
             <label
               key={key}
               className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-ivory-50 border border-[#E5DFD3] cursor-pointer"
@@ -673,6 +752,200 @@ export function CoreThemeBrandingManager() {
               />
             </label>
           ))}
+        </div>
+
+        {/* Reorderable & Styleable Sections */}
+        <div className="space-y-2.5">
+          {sectionsConfig.order.map((key, idx) => {
+            const visible = draft.sectionVisibility[key] !== false;
+            const style = sectionsConfig.styles[key] ?? {
+              bgMode: 'default',
+              bgColor: '#F3EFE6',
+              overlayOpacity: 45,
+              textTone: 'auto',
+            };
+            const isOpen = expandedSection === key;
+
+            return (
+              <div
+                key={key}
+                className={`rounded-2xl border transition-colors ${
+                  isOpen
+                    ? 'border-gold-400/70 bg-white shadow-sm'
+                    : 'border-[#E5DFD3] bg-ivory-50/70'
+                }`}
+              >
+                <div className="px-3.5 py-3 flex flex-wrap items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-lg bg-navy-900 text-gold-300 text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+
+                  <label className="flex-1 min-w-[160px] flex items-center gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={!canEditGlobalSite}
+                      checked={visible}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          sectionVisibility: {
+                            ...draft.sectionVisibility,
+                            [key]: e.target.checked,
+                          },
+                        })
+                      }
+                      className="w-4 h-4 accent-navy-900 shrink-0"
+                    />
+                    <span
+                      className={`text-xs sm:text-sm font-bold ${
+                        visible ? 'text-navy-900' : 'text-ink-500 line-through'
+                      }`}
+                    >
+                      {SECTION_LABELS[key]}
+                    </span>
+                  </label>
+
+                  {style.bgMode !== 'default' && (
+                    <span className="px-2 py-0.5 rounded-full bg-gold-400/20 text-[#8A6112] text-[10px] font-bold uppercase">
+                      {style.bgMode === 'color' ? 'Custom Color' : 'Custom Image'}
+                    </span>
+                  )}
+
+                  {canEditGlobalSite && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveSection(idx, -1)}
+                        aria-label={`Move ${SECTION_LABELS[key]} up`}
+                        className="p-1.5 rounded-lg border border-[#DDD6C7] bg-white text-ink-600 hover:bg-ivory-100 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === sectionsConfig.order.length - 1}
+                        onClick={() => moveSection(idx, 1)}
+                        aria-label={`Move ${SECTION_LABELS[key]} down`}
+                        className="p-1.5 rounded-lg border border-[#DDD6C7] bg-white text-ink-600 hover:bg-ivory-100 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedSection(isOpen ? null : key)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] bg-white text-[11px] font-bold text-navy-900 hover:border-navy-900/40 cursor-pointer"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5 text-[#B88424]" />
+                        <span>{isOpen ? 'Done' : 'Background'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {isOpen && canEditGlobalSite && (
+                  <div className="px-4 pb-4 pt-3 border-t border-[#EFEAE0] space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(['default', 'color', 'image'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => updateSectionStyle(key, { bgMode: mode })}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border capitalize cursor-pointer ${
+                            style.bgMode === mode
+                              ? 'bg-navy-900 text-gold-300 border-navy-900'
+                              : 'bg-white text-ink-600 border-[#DDD6C7]'
+                          }`}
+                        >
+                          {mode === 'default'
+                            ? 'Default Theme'
+                            : mode === 'color'
+                            ? 'Solid Color'
+                            : 'Background Image'}
+                        </button>
+                      ))}
+                    </div>
+
+                    {style.bgMode === 'color' && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {BG_COLOR_SWATCHES.map((hex) => (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() => updateSectionStyle(key, { bgColor: hex })}
+                            aria-label={`Set background color ${hex}`}
+                            className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
+                              style.bgColor?.toLowerCase() === hex.toLowerCase()
+                                ? 'border-gold-400 scale-110'
+                                : 'border-[#DDD6C7]'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#DDD6C7] bg-white text-xs font-mono cursor-pointer">
+                          <input
+                            type="color"
+                            value={style.bgColor || '#F3EFE6'}
+                            onChange={(e) => updateSectionStyle(key, { bgColor: e.target.value })}
+                            className="w-5 h-5 border-0 cursor-pointer"
+                          />
+                          <span>{style.bgColor || '#F3EFE6'}</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {style.bgMode === 'image' && (
+                      <div className="space-y-3">
+                        <ImageUploadField
+                          label="Section Background Photo"
+                          value={style.bgImageUrl ?? ''}
+                          onChange={(bgImageUrl) => updateSectionStyle(key, { bgImageUrl })}
+                          folder="sections"
+                        />
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label className="text-xs font-bold text-navy-900">
+                            Overlay Tint: {style.overlayOpacity ?? 45}%
+                          </label>
+                          <input
+                            type="range"
+                            min={0}
+                            max={85}
+                            value={style.overlayOpacity ?? 45}
+                            onChange={(e) =>
+                              updateSectionStyle(key, { overlayOpacity: Number(e.target.value) })
+                            }
+                            className="flex-1 max-w-xs accent-navy-900"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {style.bgMode !== 'default' && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                          Heading Text:
+                        </span>
+                        {(['auto', 'dark', 'light'] as const).map((tone) => (
+                          <button
+                            key={tone}
+                            type="button"
+                            onClick={() => updateSectionStyle(key, { textTone: tone })}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border capitalize cursor-pointer ${
+                              (style.textTone ?? 'auto') === tone
+                                ? 'bg-navy-900 text-gold-300 border-navy-900'
+                                : 'bg-white text-ink-600 border-[#DDD6C7]'
+                            }`}
+                          >
+                            {tone === 'auto' ? 'Auto' : tone === 'dark' ? 'Dark Text' : 'Light Text'}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

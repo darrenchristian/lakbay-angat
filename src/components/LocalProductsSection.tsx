@@ -18,7 +18,8 @@ export function LocalProductsSection({ products, onPlayVideo }: LocalProductsSec
 
   if (!products.length) return null;
 
-  const productMedia: DestinationMedia[] = products.map((p) => ({
+  const previewProducts = products.slice(0, 8);
+  const productMedia: DestinationMedia[] = previewProducts.map((p) => ({
     id: p.id,
     url: p.imageUrl,
     caption: {
@@ -54,7 +55,7 @@ export function LocalProductsSection({ products, onPlayVideo }: LocalProductsSec
         </div>
 
         <div className="flex lg:grid lg:grid-cols-4 gap-4 sm:gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar -mx-4 px-4 lg:mx-0 lg:px-0 pb-2 lg:pb-0">
-          {products.map((prod, idx) => {
+          {previewProducts.map((prod, idx) => {
             const mapsUrl = buildProductGoogleMapsUrl(prod);
 
             return (
@@ -184,6 +185,18 @@ export function LocalProductsSection({ products, onPlayVideo }: LocalProductsSec
               </motion.article>
             );
           })}
+        </div>
+
+        <div className="mt-7 flex justify-center">
+          <Link
+            to="/products"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-navy-900 hover:opacity-92 text-gold-300 text-xs sm:text-sm font-bold shadow-md transition-all hover:-translate-y-0.5"
+          >
+            <span>
+              Browse All Local Products{products.length > 8 ? ` (${products.length})` : ''}
+            </span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       </div>
     </section>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Expand, Images, MapPin } from 'lucide-react';
+import { ArrowRight, Expand, Images, MapPin } from 'lucide-react';
 import type { Category, CategorySlug, DestinationMedia, FeaturedImage } from '@/types/tourism';
 import { useLanguage } from '@/context/LanguageContext';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
@@ -8,9 +9,14 @@ import { PhotoLightbox } from '@/components/PhotoLightbox';
 interface FeaturedImagesGalleryProps {
   images: FeaturedImage[];
   categories: Category[];
+  sectionNumber?: string;
 }
 
-export function FeaturedImagesGallery({ images, categories }: FeaturedImagesGalleryProps) {
+export function FeaturedImagesGallery({
+  images,
+  categories,
+  sectionNumber = '04',
+}: FeaturedImagesGalleryProps) {
   const { t, localize } = useLanguage();
   const prefersReducedMotion = useReducedMotion();
   const [activeCat, setActiveCat] = useState<CategorySlug | 'all'>('all');
@@ -18,8 +24,8 @@ export function FeaturedImagesGallery({ images, categories }: FeaturedImagesGall
   const [lightboxIdx, setLightboxIdx] = useState(0);
 
   const visibleImages = useMemo(() => {
-    if (activeCat === 'all') return images;
-    return images.filter((img) => img.categorySlug === activeCat);
+    const filtered = activeCat === 'all' ? images : images.filter((img) => img.categorySlug === activeCat);
+    return filtered.slice(0, 8);
   }, [activeCat, images]);
 
   const lightboxItems = useMemo<DestinationMedia[]>(
@@ -47,7 +53,7 @@ export function FeaturedImagesGallery({ images, categories }: FeaturedImagesGall
         {/* Heading */}
         <div className="max-w-3xl mb-8">
           <div className="flex items-center gap-3 mb-2.5">
-            <span className="font-editorial italic text-lg text-[#B88424]">04</span>
+            <span className="font-editorial italic text-lg text-[#B88424]">{sectionNumber}</span>
             <span className="h-px w-8 bg-[#B88424]/50" />
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.22em] text-[#B88424]">
               <Images className="w-3.5 h-3.5" />
@@ -139,6 +145,16 @@ export function FeaturedImagesGallery({ images, categories }: FeaturedImagesGall
               </motion.button>
             );
           })}
+        </div>
+
+        <div className="mt-8 flex justify-center">
+          <Link
+            to={activeCat === 'all' ? '/gallery' : `/gallery?category=${encodeURIComponent(activeCat)}`}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-navy-900 hover:opacity-92 text-gold-300 text-xs sm:text-sm font-bold shadow-md transition-all hover:-translate-y-0.5"
+          >
+            <span>Open Full Photo Gallery ({images.length})</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       </div>
 

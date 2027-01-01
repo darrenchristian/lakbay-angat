@@ -89,6 +89,26 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/products" className="text-white/75 hover:text-[var(--theme-accent-gold-light)] transition-colors">
+                  Local Products
+                </Link>
+              </li>
+              <li>
+                <Link to="/announcements" className="text-white/75 hover:text-[var(--theme-accent-gold-light)] transition-colors">
+                  Announcements
+                </Link>
+              </li>
+              <li>
+                <Link to="/videos" className="text-white/75 hover:text-[var(--theme-accent-gold-light)] transition-colors">
+                  Videos
+                </Link>
+              </li>
+              <li>
+                <Link to="/gallery" className="text-white/75 hover:text-[var(--theme-accent-gold-light)] transition-colors">
+                  Photo Gallery
+                </Link>
+              </li>
+              <li>
                 <Link to="/map" className="text-white/75 hover:text-[var(--theme-accent-gold-light)] transition-colors">
                   {t.sections.mapTitle}
                 </Link>

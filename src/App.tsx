@@ -14,7 +14,11 @@ import { HomePage } from '@/pages/HomePage';
 import { DestinationsPage } from '@/pages/DestinationsPage';
 import { CategoryPage } from '@/pages/CategoryPage';
 import { DestinationDetailPage } from '@/pages/DestinationDetailPage';
+import { ProductsPage } from '@/pages/ProductsPage';
 import { ProductDetailPage } from '@/pages/ProductDetailPage';
+import { AnnouncementsPage } from '@/pages/AnnouncementsPage';
+import { VideosPage } from '@/pages/VideosPage';
+import { GalleryPage } from '@/pages/GalleryPage';
 import { MapPage } from '@/pages/MapPage';
 import { ItinerariesPage } from '@/pages/ItinerariesPage';
 import { PlanVisitPage } from '@/pages/PlanVisitPage';
@@ -75,9 +79,22 @@ function AppShell() {
             element={<DestinationDetailPage onPlayVideo={(vid) => setActiveVideo(vid)} />}
           />
           <Route
+            path="/products"
+            element={<ProductsPage onPlayVideo={(vid) => setActiveVideo(vid)} />}
+          />
+          <Route
             path="/products/:slug"
             element={<ProductDetailPage onPlayVideo={(vid) => setActiveVideo(vid)} />}
           />
+          <Route
+            path="/announcements"
+            element={<AnnouncementsPage onPlayVideo={(vid) => setActiveVideo(vid)} />}
+          />
+          <Route
+            path="/videos"
+            element={<VideosPage onPlayVideo={(vid) => setActiveVideo(vid)} />}
+          />
+          <Route path="/gallery" element={<GalleryPage />} />
           <Route path="/categories/:slug" element={<CategoryPage />} />
           <Route path="/map" element={<MapPage />} />
           <Route path="/itineraries" element={<ItinerariesPage />} />

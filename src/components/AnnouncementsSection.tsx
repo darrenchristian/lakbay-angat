@@ -42,7 +42,8 @@ export function AnnouncementsSection({ announcements, onPlayVideo }: Announcemen
   const prefersReducedMotion = useReducedMotion();
   const [mobileEmbedOpen, setMobileEmbedOpen] = useState(false);
 
-  const photoAnnouncements = announcements.filter((a) => Boolean(a.imageUrl));
+  const photoAnnouncements = announcements.slice(0, 6).filter((a) => Boolean(a.imageUrl));
+  const previewAnnouncements = announcements.slice(0, 6);
   const announcementMedia: DestinationMedia[] = photoAnnouncements.map((a) => ({
     id: a.id,
     url: a.imageUrl!,
@@ -110,7 +111,7 @@ export function AnnouncementsSection({ announcements, onPlayVideo }: Announcemen
                 showEmbedFeed ? 'md:grid-cols-2' : 'md:grid-cols-3'
               } gap-4 sm:gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 pb-2 md:pb-0`}
             >
-              {announcements.map((item, idx) => {
+              {previewAnnouncements.map((item, idx) => {
                 const isFb = item.source === 'facebook' || Boolean(item.facebookPostUrl);
                 return (
                   <motion.article
@@ -280,6 +281,19 @@ export function AnnouncementsSection({ announcements, onPlayVideo }: Announcemen
                   </motion.article>
                 );
               })}
+            </div>
+
+            <div className="mt-5 flex justify-start">
+              <Link
+                to="/announcements"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-navy-900 hover:opacity-92 text-gold-300 text-xs sm:text-sm font-bold shadow-sm transition-all"
+              >
+                <span>
+                  Browse All Announcements
+                  {announcements.length > 6 ? ` (${announcements.length})` : ''}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
           </div>
 

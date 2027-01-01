@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Film, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, Film, Play, Sparkles } from 'lucide-react';
 import type { FeaturedVideo } from '@/types/tourism';
 import { useLanguage } from '@/context/LanguageContext';
 
 interface FilmShowcaseSectionProps {
   videos: FeaturedVideo[];
   onPlayVideo: (video: FeaturedVideo) => void;
+  sectionNumber?: string;
 }
 
 const featuredFilmHighlights = [
@@ -17,12 +18,17 @@ const featuredFilmHighlights = [
   { label: 'Agri-Tourism Farms', slug: 'dragon-fruit-depot' },
 ];
 
-export function FilmShowcaseSection({ videos, onPlayVideo }: FilmShowcaseSectionProps) {
+export function FilmShowcaseSection({
+  videos,
+  onPlayVideo,
+  sectionNumber = '03',
+}: FilmShowcaseSectionProps) {
   const { t, localize } = useLanguage();
   const prefersReducedMotion = useReducedMotion();
 
   const flagshipVideo = videos.find((v) => v.featured) ?? videos[0];
-  const reelVideos = videos.filter((v) => v.id !== flagshipVideo?.id);
+  const allReelVideos = videos.filter((v) => v.id !== flagshipVideo?.id);
+  const reelVideos = allReelVideos.slice(0, 6);
 
   if (!flagshipVideo) return null;
 
@@ -41,7 +47,7 @@ export function FilmShowcaseSection({ videos, onPlayVideo }: FilmShowcaseSection
             className="lg:col-span-5 space-y-5"
           >
             <div className="flex items-center gap-3">
-              <span className="font-editorial italic text-lg text-gold-400">03</span>
+              <span className="font-editorial italic text-lg text-gold-400">{sectionNumber}</span>
               <span className="h-px w-7 bg-gold-400/50" />
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gold-400/15 border border-gold-400/40 text-gold-300 text-xs font-bold tracking-wider uppercase">
                 <Film className="w-3.5 h-3.5" />
@@ -171,6 +177,16 @@ export function FilmShowcaseSection({ videos, onPlayVideo }: FilmShowcaseSection
                   </div>
                 </button>
               ))}
+            </div>
+
+            <div className="pt-2 flex justify-center">
+              <Link
+                to="/videos"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-gold-400/45 text-gold-300 text-xs sm:text-sm font-bold transition-colors"
+              >
+                <span>Browse All Videos ({videos.length})</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
           </div>
         )}

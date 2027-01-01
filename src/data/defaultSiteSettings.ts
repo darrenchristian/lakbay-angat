@@ -6,7 +6,35 @@ import { featuredBanners, featuredImages, featuredVideos } from '@/data/featured
 import { heritageMilestones } from '@/data/heritageTimeline';
 import { itineraries as defaultItineraries } from '@/data/itineraries';
 import { uiTranslations } from '@/i18n/translations';
-import type { CmsState, SiteSettings, StaffPermission, StaffRoleDefinition, ThemeColors } from '@/types/tourism';
+import type {
+  CmsState,
+  HomepageSectionKey,
+  HomepageSectionsConfig,
+  SiteSettings,
+  StaffPermission,
+  StaffRoleDefinition,
+  ThemeColors,
+} from '@/types/tourism';
+
+export const DEFAULT_HOMEPAGE_SECTION_ORDER: HomepageSectionKey[] = [
+  'featuredBanners',
+  'announcements',
+  'localProducts',
+  'pillars',
+  'destinationsDirectory',
+  'featuredVideos',
+  'featuredImages',
+  'leadershipSection',
+  'heritageTimeline',
+  'interactiveMap',
+  'itineraries',
+  'planVisitBanner',
+];
+
+export const defaultHomepageSections: HomepageSectionsConfig = {
+  order: [...DEFAULT_HOMEPAGE_SECTION_ORDER],
+  styles: {},
+};
 
 export const ALL_STAFF_PERMISSIONS: StaffPermission[] = [
   'manage_destinations',
@@ -365,6 +393,10 @@ export const defaultSiteSettings: SiteSettings = {
     facebookLabel: siteConfig.tourismOffice.facebookLabel,
   },
   themeColors: { ...THEME_PRESETS[0].colors },
+  homepageSections: {
+    order: [...DEFAULT_HOMEPAGE_SECTION_ORDER],
+    styles: {},
+  },
   featuredCarousel: {
     autoSlide: true,
     intervalSeconds: 5,

@@ -216,3 +216,27 @@
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
+
+/* Custom Per-Section Background Color / Image Overrides (/core → Theme → Homepage Sections) */
+.section-custom-bg > section,
+.section-custom-bg > div > section {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.section-custom-bg.section-tone-light > section > div > div > h2,
+.section-custom-bg.section-tone-light > div > section > div > div > h2,
+.section-custom-bg.section-tone-light > section h2.text-navy-900,
+.section-custom-bg.section-tone-light > div > section h2.text-navy-900 {
+  color: #ffffff;
+}
+
+.section-custom-bg.section-tone-light > section > div > div > p,
+.section-custom-bg.section-tone-light > div > section > div > div > p,
+.section-custom-bg.section-tone-light > section .max-w-2xl > p,
+.section-custom-bg.section-tone-light > div > section .max-w-2xl > p,
+.section-custom-bg.section-tone-light > section .max-w-3xl > p,
+.section-custom-bg.section-tone-light > div > section .max-w-3xl > p {
+  color: rgba(255, 255, 255, 0.85);
+}

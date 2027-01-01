@@ -441,6 +441,33 @@ export interface NavbarLogoSettings {
   backdrop: LogoBackdropSettings;
 }
 
+export type HomepageSectionKey =
+  | 'featuredBanners'
+  | 'announcements'
+  | 'localProducts'
+  | 'pillars'
+  | 'destinationsDirectory'
+  | 'featuredVideos'
+  | 'featuredImages'
+  | 'leadershipSection'
+  | 'heritageTimeline'
+  | 'interactiveMap'
+  | 'itineraries'
+  | 'planVisitBanner';
+
+export interface HomepageSectionStyle {
+  bgMode: 'default' | 'color' | 'image';
+  bgColor?: string;
+  bgImageUrl?: string;
+  overlayOpacity?: number;
+  textTone?: 'auto' | 'light' | 'dark';
+}
+
+export interface HomepageSectionsConfig {
+  order: HomepageSectionKey[];
+  styles: Partial<Record<HomepageSectionKey, HomepageSectionStyle>>;
+}
+
 export interface SiteSettings {
   brandName: string;
   municipality: string;
@@ -481,6 +508,7 @@ export interface SiteSettings {
   };
   themeColors: ThemeColors;
   sectionVisibility: SectionVisibility;
+  homepageSections?: HomepageSectionsConfig;
   featuredCarousel?: FeaturedCarouselSettings;
   categories?: Category[];
 }

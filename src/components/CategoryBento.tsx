@@ -8,9 +8,10 @@ import { useLanguage } from '@/context/LanguageContext';
 interface CategoryBentoProps {
   categories: Category[];
   counts: Record<CategorySlug, number>;
+  sectionNumber?: string;
 }
 
-export function CategoryBento({ categories, counts }: CategoryBentoProps) {
+export function CategoryBento({ categories, counts, sectionNumber = '01' }: CategoryBentoProps) {
   const { t, localize } = useLanguage();
   const prefersReducedMotion = useReducedMotion();
 
@@ -21,7 +22,7 @@ export function CategoryBento({ categories, counts }: CategoryBentoProps) {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 mb-6 sm:mb-12">
           <div className="max-w-3xl">
             <div className="flex items-center gap-3 mb-2.5">
-              <span className="font-editorial italic text-lg text-[#B88424]">01</span>
+              <span className="font-editorial italic text-lg text-[#B88424]">{sectionNumber}</span>
               <span className="h-px w-8 bg-[#B88424]/50" />
               <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#B88424]">
                 {t.sections.pillarsEyebrow}

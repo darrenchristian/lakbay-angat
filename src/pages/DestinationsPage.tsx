@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RotateCcw, Search } from 'lucide-react';
 import { DestinationCard } from '@/components/DestinationCard';
+import { LazyPaginationFooter } from '@/components/LazyPaginationFooter';
+import { useLazyPagination } from '@/hooks/useLazyPagination';
 import { useCms } from '@/context/CmsContext';
 import { useLanguage } from '@/context/LanguageContext';
 import type { CategorySlug } from '@/types/tourism';
@@ -34,6 +36,11 @@ export function DestinationsPage() {
     () => new Map(categories.map((cat) => [cat.slug, cat])),
     [categories]
   );
+
+  const pagination = useLazyPagination(filtered, {
+    pageSize: 9,
+    resetKey: `${activeCategory}::${query}`,
+  });
 
   const updateFilter = (nextCat: string, nextQuery: string) => {
     const next = new URLSearchParams();
@@ -110,20 +117,32 @@ export function DestinationsPage() {
         </div>
 
         <p className="text-xs sm:text-sm font-medium text-[#5A667D] mb-6">
-          {t.directory.resultsShowing} <strong className="text-[#0B2259]">{filtered.length}</strong>{' '}
-          {t.directory.of} {allCount} {t.directory.destinationsWord}
+          {t.directory.resultsShowing}{' '}
+          <strong className="text-[#0B2259]">{pagination.visibleCount}</strong> {t.directory.of}{' '}
+          {filtered.length} {t.directory.destinationsWord}
         </p>
 
         {filtered.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((dest) => (
-              <DestinationCard
-                key={dest.id}
-                destination={dest}
-                category={categoryMap.get(dest.categorySlug)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {pagination.visibleItems.map((dest) => (
+                <DestinationCard
+                  key={dest.id}
+                  destination={dest}
+                  category={categoryMap.get(dest.categorySlug)}
+                />
+              ))}
+            </div>
+            <LazyPaginationFooter
+              visibleCount={pagination.visibleCount}
+              totalCount={pagination.totalCount}
+              hasMore={pagination.hasMore}
+              remaining={pagination.remaining}
+              itemLabel="destinations"
+              onLoadMore={pagination.loadMore}
+              sentinelRef={pagination.sentinelRef}
+            />
+          </>
         ) : (
           <div className="bg-white rounded-3xl border border-[#E7E2D8] p-12 text-center max-w-lg mx-auto my-8">
             <h2 className="font-editorial text-2xl font-semibold text-[#0B2259]">

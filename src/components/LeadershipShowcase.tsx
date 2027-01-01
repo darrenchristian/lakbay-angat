@@ -7,7 +7,7 @@ import { BrandLogoBadge } from '@/components/BrandLogoBadge';
 import { buildLeadershipShowcaseRows, resolveCutoutHierarchyTier } from '@/lib/cutoutHierarchy';
 import type { OfficialRecord } from '@/types/tourism';
 
-export function LeadershipShowcase() {
+export function LeadershipShowcase({ sectionNumber = '05' }: { sectionNumber?: string }) {
   const { t, localize } = useLanguage();
   const { state } = useCms();
   const prefersReducedMotion = useReducedMotion();
@@ -152,7 +152,9 @@ export function LeadershipShowcase() {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 sm:gap-8 mb-12 sm:mb-16">
           <div className="max-w-2xl">
             <div className="flex items-center gap-3 mb-3">
-              <span className="font-editorial italic text-lg text-[var(--theme-accent-gold)]">05</span>
+              <span className="font-editorial italic text-lg text-[var(--theme-accent-gold)]">
+                {sectionNumber}
+              </span>
               <span className="h-px w-8 bg-[var(--theme-accent-gold)]/60" />
               <span className="text-xs font-bold uppercase tracking-[0.22em] text-[var(--theme-accent-gold-light)]">
                 {t.sections.leadershipEyebrow}

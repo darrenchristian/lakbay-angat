@@ -1,5 +1,6 @@
 import {
   ALL_STAFF_PERMISSIONS,
+  DEFAULT_HOMEPAGE_SECTION_ORDER,
   DEFAULT_STAFF_ROLES,
   createDefaultCmsState,
   defaultSiteSettings,
@@ -15,6 +16,9 @@ import type {
   FeaturedImage,
   FeaturedVideo,
   HeroVideoSettings,
+  HomepageSectionKey,
+  HomepageSectionStyle,
+  HomepageSectionsConfig,
   LocalProduct,
   NavbarLogoSettings,
   PublishStatus,
@@ -221,6 +225,61 @@ export function normalizeFeaturedCarouselSettings(
     autoSlide: input?.autoSlide !== undefined ? Boolean(input.autoSlide) : true,
     intervalSeconds,
   };
+}
+
+/**
+ * Safely normalize staff-configured homepage section ordering & per-section backgrounds:
+ * - Preserves valid custom order without duplicates
+ * - Appends any missing default sections so nothing is accidentally dropped
+ * - Clamps overlayOpacity safely between 0 and 85
+ */
+export function normalizeHomepageSections(
+  input?: Partial<HomepageSectionsConfig> | null
+): HomepageSectionsConfig {
+  const validSet = new Set<HomepageSectionKey>(DEFAULT_HOMEPAGE_SECTION_ORDER);
+  const seen = new Set<HomepageSectionKey>();
+  const order: HomepageSectionKey[] = [];
+
+  if (Array.isArray(input?.order)) {
+    for (const rawKey of input.order) {
+      if (validSet.has(rawKey) && !seen.has(rawKey)) {
+        seen.add(rawKey);
+        order.push(rawKey);
+      }
+    }
+  }
+  for (const fallbackKey of DEFAULT_HOMEPAGE_SECTION_ORDER) {
+    if (!seen.has(fallbackKey)) {
+      order.push(fallbackKey);
+    }
+  }
+
+  const styles: Partial<Record<HomepageSectionKey, HomepageSectionStyle>> = {};
+  const rawStyles = input?.styles;
+  if (rawStyles && typeof rawStyles === 'object') {
+    for (const key of DEFAULT_HOMEPAGE_SECTION_ORDER) {
+      const s = rawStyles[key];
+      if (!s || typeof s !== 'object') continue;
+      const bgMode: HomepageSectionStyle['bgMode'] =
+        s.bgMode === 'color' || s.bgMode === 'image' ? s.bgMode : 'default';
+      const rawOpacity = Number(s.overlayOpacity);
+      const overlayOpacity = Number.isFinite(rawOpacity)
+        ? Math.max(0, Math.min(85, Math.round(rawOpacity)))
+        : 45;
+      const textTone: HomepageSectionStyle['textTone'] =
+        s.textTone === 'light' || s.textTone === 'dark' ? s.textTone : 'auto';
+      styles[key] = {
+        bgMode,
+        bgColor: typeof s.bgColor === 'string' && s.bgColor.trim() ? s.bgColor.trim() : undefined,
+        bgImageUrl:
+          typeof s.bgImageUrl === 'string' && s.bgImageUrl.trim() ? s.bgImageUrl.trim() : undefined,
+        overlayOpacity,
+        textTone,
+      };
+    }
+  }
+
+  return { order, styles };
 }
 
 /**
@@ -754,6 +813,7 @@ export function buildCmsStateFromSupabaseResults(
             ...defaultSiteSettings.sectionVisibility,
             ...s.sectionVisibility,
           },
+          homepageSections: normalizeHomepageSections(s.homepageSections),
           featuredCarousel: normalizeFeaturedCarouselSettings(s.featuredCarousel),
           categories: Array.isArray(s.categories) && s.categories.length > 0 ? s.categories : undefined,
         }
@@ -844,6 +904,7 @@ export function loadLocalCmsState(): CmsState {
           ...defaultSiteSettings.sectionVisibility,
           ...parsed.settings?.sectionVisibility,
         },
+        homepageSections: normalizeHomepageSections(parsed.settings?.homepageSections),
         featuredCarousel: normalizeFeaturedCarouselSettings(parsed.settings?.featuredCarousel),
         categories:
           Array.isArray(parsed.settings?.categories) && parsed.settings.categories.length > 0

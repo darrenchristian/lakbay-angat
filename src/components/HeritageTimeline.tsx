@@ -11,6 +11,7 @@ interface HeritageTimelineProps {
   eyebrow?: string;
   title?: string;
   description?: string;
+  sectionNumber?: string;
 }
 
 export function HeritageTimeline({
@@ -18,6 +19,7 @@ export function HeritageTimeline({
   eyebrow,
   title,
   description,
+  sectionNumber = '06',
 }: HeritageTimelineProps) {
   const { t, localize } = useLanguage();
   const { openLightbox } = useLightbox();
@@ -43,7 +45,7 @@ export function HeritageTimeline({
         {/* Heading */}
         <div className="text-center max-w-3xl mx-auto mb-12">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-navy-900/8 text-navy-900 text-xs font-bold uppercase tracking-widest mb-3">
-            <span className="font-editorial italic text-sm text-[#B88424]">06</span>
+            <span className="font-editorial italic text-sm text-[#B88424]">{sectionNumber}</span>
             <History className="w-3.5 h-3.5 text-[#B88424]" />
             <span>{eyebrow || t.sections.timelineEyebrow}</span>
           </div>

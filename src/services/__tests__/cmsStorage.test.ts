@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ANGAT_BARANGAYS, isOfficialAngatBarangay } from '@/data/barangays';
 import { siteConfig } from '@/config/siteConfig';
 import {
+  DEFAULT_HOMEPAGE_SECTION_ORDER,
   DEFAULT_STAFF_ROLES,
   THEME_PRESETS,
   createDefaultCmsState,
@@ -21,6 +22,7 @@ import {
   canRolePublish,
   clampHeroVideoTrim,
   normalizeFeaturedCarouselSettings,
+  normalizeHomepageSections,
   normalizeNavbarLogoSettings,
   resolveActiveCategories,
   resolveFeatureToggleStatus,
@@ -538,5 +540,34 @@ describe('Lakbay Angat V9 — RBAC, 16 Barangays, Unified Featuring, Analytics &
       autoSlide: true,
       intervalSeconds: 2,
     });
+  });
+
+  it('V29: normalizes custom homepage section ordering, appends missing sections, and clamps overlays', () => {
+    const def = normalizeHomepageSections(undefined);
+    expect(def.order).toEqual(DEFAULT_HOMEPAGE_SECTION_ORDER);
+    expect(new Set(def.order).size).toBe(DEFAULT_HOMEPAGE_SECTION_ORDER.length);
+
+    const custom = normalizeHomepageSections({
+      order: ['interactiveMap', 'localProducts', 'interactiveMap'],
+      styles: {
+        interactiveMap: {
+          bgMode: 'image',
+          bgImageUrl: '/images/destinations/angat-river.jpg',
+          overlayOpacity: 99,
+          textTone: 'light',
+        },
+        localProducts: {
+          bgMode: 'color',
+          bgColor: '#081840',
+          overlayOpacity: -10,
+        },
+      },
+    });
+    expect(custom.order[0]).toBe('interactiveMap');
+    expect(custom.order[1]).toBe('localProducts');
+    expect(custom.order).toHaveLength(DEFAULT_HOMEPAGE_SECTION_ORDER.length);
+    expect(custom.styles.interactiveMap?.overlayOpacity).toBe(85);
+    expect(custom.styles.localProducts?.overlayOpacity).toBe(0);
+    expect(custom.styles.localProducts?.textTone).toBe('auto');
   });
 });
